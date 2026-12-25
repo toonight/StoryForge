@@ -80,6 +80,14 @@ function Copy-NamedTemplate {
     [IO.File]::WriteAllText($Destination, $Text, $Utf8)
 }
 
+# Not Get-FileHash: Windows PowerShell cannot find it when PowerShell 7's modules come first
+# in PSModulePath, as happens in a session started from PowerShell 7
+function Test-SameContent {
+    param([string]$First, [string]$Second)
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes($First)) -ceq `
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($Second))
+}
+
 # Install a StoryForge file: create it, or refresh it with -Update
 function Install-OwnedFile {
     param([string]$Source, [string]$RelativePath)
@@ -88,7 +96,7 @@ function Install-OwnedFile {
         New-Item -ItemType Directory -Path (Split-Path -Parent $Dest) -Force | Out-Null
         Copy-Item $Source $Dest
         Write-Host "  CREATED: $RelativePath" -ForegroundColor Green
-    } elseif ((Get-FileHash $Source).Hash -eq (Get-FileHash $Dest).Hash) {
+    } elseif (Test-SameContent $Source $Dest) {
         Write-Host "  CURRENT: $RelativePath"
     } elseif ($Update) {
         $Backup = Join-Path $BackupDir $RelativePath

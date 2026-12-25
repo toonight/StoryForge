@@ -465,7 +465,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=["sync", "check", "hook"])
     parser.add_argument("project", nargs="?", type=Path, default=Path("."))
     parser.add_argument("--adopt", action="store_true", help="convert a hand-written board.md")
-    args = parser.parse_args(argv)
+    # With older Pythons (3.9 for one), parse_args rejects a project given after --adopt
+    args = parser.parse_intermixed_args(argv)
     kanban_dir = args.project / ".kanban"
 
     if not kanban_dir.is_dir():

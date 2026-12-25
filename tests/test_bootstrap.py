@@ -1,6 +1,7 @@
 """Runs the bootstrap scripts and checks that skills and templates agree."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -20,12 +21,13 @@ def bootstrap_sh(cwd, *args):
     return run_bash([script, *args], cwd=cwd)
 
 
-def bootstrap_ps1(cwd, *args):
+def bootstrap_ps1(cwd, *args, env=None):
     args = ["-Update" if a == "--update" else a for a in args]
     return subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
          str(REPO_ROOT / "scripts" / "bootstrap_project.ps1"), *args],
-        cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+        cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=120,
+        env=dict(os.environ, **(env or {})))
 
 
 RUNNERS = [
@@ -34,6 +36,28 @@ RUNNERS = [
     pytest.param(bootstrap_ps1, id="powershell", marks=pytest.mark.skipif(
         sys.platform != "win32", reason="Windows only")),
 ]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_powershell_bootstrap_started_from_powershell_7(tmp_path):
+    """Windows PowerShell then inherits PowerShell 7's modules, which it cannot load."""
+    module = tmp_path / "modules" / "Microsoft.PowerShell.Utility"
+    module.mkdir(parents=True)
+    # Same header as the manifest that PowerShell 7 ships
+    (module / "Microsoft.PowerShell.Utility.psd1").write_text(
+        "@{ GUID = '1DA87E53-152B-403E-98DC-74D7B4D63D59'; ModuleVersion = '7.0.0.0'\n"
+        "   PowerShellVersion = '3.0'; CompatiblePSEditions = @('Core')\n"
+        "   NestedModules = 'Microsoft.PowerShell.Commands.Utility.dll'\n"
+        "   FunctionsToExport = @(); AliasesToExport = @()\n"
+        "   CmdletsToExport = @('Get-Date', 'Get-FileHash', 'New-Object', 'Select-String',\n"
+        "                       'Write-Error', 'Write-Host') }\n", encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    env = {"PSMODULEPATH": str(module.parent)}
+    assert bootstrap_ps1(project, env=env).returncode == 0
+    again = bootstrap_ps1(project, env=env)
+    assert again.returncode == 0, again.stderr
+    assert b"CURRENT: .claude\\rules\\kanban.md" in again.stdout
 
 
 @pytest.mark.parametrize("bootstrap", RUNNERS)
