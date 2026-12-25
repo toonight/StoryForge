@@ -1,7 +1,6 @@
 ---
 name: sprint-groom
 description: Plan or review a sprint by selecting Stories from Ready state into the sprint backlog. Use for sprint planning or mid-sprint reviews.
-disable-model-invocation: true
 paths:
   - ".kanban/sprint.md"
 ---
@@ -14,16 +13,17 @@ Plan or review the current sprint by managing the sprint backlog.
 
 ### For Sprint Planning
 
-1. Read `.kanban/board.md` to see all Features and Stories
+1. Read `.kanban/board.md` to see all Features and Stories (it is generated from their files)
 2. Read `.kanban/backlog.md` to see available work
 3. Identify Stories in "Ready" state
 4. Present the Ready stories to the user with their acceptance criteria summaries
 5. Ask the user which Stories to include in the sprint
 6. Update `.kanban/sprint.md` with:
-   - Sprint name and number
-   - Start date (today)
-   - Sprint goal
-   - Selected Stories in the Sprint Backlog table
+   - Sprint name and number in the heading: `## Current Sprint: Sprint N - Name`
+   - Start date (today): `- Start: YYYY-MM-DD`
+   - Sprint goal: `- Goal: ...`
+   - Selected Stories in the Sprint Backlog table (ID and Title only; their status
+     is read from the Story files)
 7. Confirm the sprint plan
 
 ### For Mid-Sprint Review
@@ -46,10 +46,19 @@ When a sprint is complete:
 1. List all completed Stories
 2. List any Stories that carry over
 3. Capture lessons learned
-4. Archive the sprint data in sprint.md (keep history)
+4. Archive the sprint at the end of the `## Completed Sprints` section of sprint.md,
+   in this format (the dashboard computes velocity from the `Result:` line):
+   ```markdown
+   ### Sprint N - Name (YYYY-MM-DD to YYYY-MM-DD)
+
+   Result: 3/4 stories completed
+
+   - Lesson learned
+   ```
+   Then reset the heading to `## Current Sprint: (Not yet planned)`.
 5. **Run security audit** before closing the sprint:
    ```bash
-   python scripts/security_audit.py . --report
+   python .claude/storyforge/security_audit.py . --report
    ```
    If CRITICAL or HIGH findings exist, flag them before sprint closure.
    Create Stories for any findings that need remediation.

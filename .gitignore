@@ -24,7 +24,7 @@ venv/
 node_modules/
 
 # StoryForge local delivery tracking
-.kanban/
+/.kanban/
 
 # Claude Code local artifacts
 .claude/settings.local.json

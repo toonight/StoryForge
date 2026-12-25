@@ -144,7 +144,10 @@ Test-FileExists "scripts\install_storyforge.ps1" "Install (PowerShell)"
 Test-FileExists "scripts\bootstrap_project.ps1" "Bootstrap (PowerShell)"
 Test-FileExists "scripts\validate_templates.ps1" "Validate (PowerShell)"
 Test-FileExists "scripts\sync_upstream_docs.ps1" "Sync upstream (PowerShell)"
-Test-FileExists "scripts\dashboard.py" "Dashboard"
+Test-FileExists "scripts\merge_config.py" "Config merge used by the installers"
+foreach ($Tool in @("kanban.py", "dashboard.py", "kanban_webui.py", "security_audit.py")) {
+    Test-FileExists "scripts\$Tool" "Tool installed by bootstrap"
+}
 
 # Summary
 Write-Host ""

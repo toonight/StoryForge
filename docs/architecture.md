@@ -32,13 +32,12 @@ delivery discipline across software projects. It operates as three layers:
 |   identity,            .env, .ssh, .aws,   agents         |
 |   anti-drift,          gcloud, azure,                     |
 |   project pointer)     kube, docker,       skills/        |
-|                        npmrc, git-creds;   4 global:      |
-|                        PreToolUse:         kanban-bootstrap|
-|                        blocks rm -rf /,    release-adapt   |
-|                        force push,         security-audit  |
-|                        hard reset,         upstream-check  |
-|                        chmod 777,                         |
-|                        pipe to bash)                      |
+|                        npmrc, git-creds,   4 global:      |
+|                        root deletion,      kanban-bootstrap|
+|                        force push,         release-adapt   |
+|                        hard reset,         security-audit  |
+|                        chmod 777,          upstream-check  |
+|                        pipe to shell)                     |
 +----------------------------------------------------------+
            |                    |
            v                    v
@@ -50,12 +49,12 @@ delivery discipline across software projects. It operates as three layers:
 |     rules, session     |  |     rules, session     |
 |     discipline)        |  |     discipline)        |
 |    settings.json       |  |    settings.json       |
-|    (all hooks:         |  |    (all hooks +        |
+|    (hooks:             |  |    (hooks +            |
 |     SessionStart,      |  |     deny rules)        |
 |     PostToolUse,       |  |                        |
 |     Stop, Notification |  |    rules/              |
-|     + PreToolUse       |  |    skills/             |
-|     + deny rules)      |  |                        |
+|     + deny rules)      |  |    skills/             |
+|    storyforge/ (tools) |  |    storyforge/         |
 |    rules/              |  |  .kanban/              |
 |      kanban.md         |  |    board.md            |
 |      storyforge-       |  |    backlog.md          |
@@ -84,7 +83,7 @@ and universal agents. It does NOT contain delivery hooks or delivery rules.
 | Component | Type | Purpose |
 |---|---|---|
 | `CLAUDE.md` | Native (contextual) | Identity (~27 lines), anti-drift reminder, project pointer |
-| `settings.json` | Native (enforcement) | Cloud credential deny rules, PreToolUse guardrails |
+| `settings.json` | Native (enforcement) | Deny rules for credentials and destructive commands |
 | `agents/` | Native (behavioral) | 8 universal agents (orchestrator + specialists) |
 | `skills/` | Native (procedural) | 4 global skills (bootstrap, release, security, upstream) |
 
@@ -96,9 +95,10 @@ skills, and rules files. This is installed by `bootstrap_project.sh`.
 | Component | Type | Purpose |
 |---|---|---|
 | `.claude/CLAUDE.md` | Native (contextual) | Full delivery rules: execution sequence, Kanban states, done criteria, session discipline |
-| `.claude/settings.json` | Native (enforcement) | All hooks (SessionStart, PostToolUse, Stop, Notification) + PreToolUse safety + env deny |
+| `.claude/settings.json` | Native (enforcement) | Hooks (SessionStart, PostToolUse, Stop, Notification) + deny rules for secrets and destructive commands |
 | `.claude/rules/` | Native (contextual) | `kanban.md` (artifact format), `storyforge-delivery.md` (discipline) |
 | `.claude/skills/` | Native (procedural) | 5 project skills: story-write, dashboard, sprint-groom, doc-update, gh-link |
+| `.claude/storyforge/` | Convention | Tools called by the skills and hooks: `kanban.py`, `dashboard.py`, `kanban_webui.py`, `security_audit.py` |
 | `.kanban/` | Convention | Delivery tracking artifacts |
 
 ### Layer 3: Local Overrides
@@ -128,7 +128,7 @@ The portfolio-orchestrator is the universal top-level control layer. It:
 | `doc-maintainer` | Maintains documentation artifacts | Read, Glob, Grep, Write, Edit |
 | `security-auditor` | Post-sprint security review (read-only) | Read, Glob, Grep, Bash |
 | `upstream-watch` | Manual Anthropic doc checks | Read, Glob, Grep, Bash, WebFetch |
-| `upstream-monitor` | Automated daily monitoring | Read, Glob, Grep, Bash |
+| `upstream-monitor` | Automated scheduled monitoring | Read, Glob, Grep, Bash |
 
 ### Agent Invocation Flow
 
@@ -153,17 +153,21 @@ Claude reads these and tries to follow them, but compliance is not guaranteed.
 
 ### What Is Enforced (Deterministic)
 
-- `settings.json` permission deny rules -> always blocks
-- Hook exit code 2 -> always blocks the action
-- Hook-based validation scripts -> always run before/after actions
+- `settings.json` permission deny rules -> block every tool call they match
+- Hook exit code 2 -> blocks the action, if the hook ran
 - Permission modes (default, acceptEdits, plan) -> runtime-enforced
+
+StoryForge uses deny rules, not hooks, to block actions. The hooks documentation
+recommends the permission system for that, and a hook whose `if` filter is wrong is
+skipped without any message. Deny rules match command text, so they prevent mistakes
+rather than deliberate workarounds.
 
 ### Enforcement Strategy
 
 StoryForge uses a layered approach:
 
-1. **Security layer** (global settings.json): Deny rules for credentials, PreToolUse guardrails
-2. **Delivery layer** (project settings.json): Session hooks, PostToolUse reminders, Stop checks
+1. **Security layer** (global settings.json): Deny rules for credentials and destructive commands
+2. **Delivery layer** (project settings.json): Session context, board generation, Stop reminder
 3. **Guidance layer** (CLAUDE.md, agent prompts, rules/): Tell Claude what to do
 4. **Restriction layer** (permissions): Block dangerous or off-process actions
 
@@ -187,13 +191,26 @@ Session Start
   |     +-> Routes to appropriate specialist
   |
   +-> Implementation
-  |     +-> PreToolUse hooks validate (global + project)
-  |     +-> PostToolUse hooks log (project)
+  |     +-> Deny rules checked on every tool call (global + project)
+  |     +-> PostToolUse hook regenerates board.md when a story or feature changes
   |
   +-> Completion
-        +-> Stop hook checks artifact updates (project)
-        +-> Kanban board updated
+        +-> Stop hook reminds the user if .kanban/ was not updated (project)
 ```
+
+### Board Generation
+
+```
+stories/STORY-NNN.md  --+
+                        +--> kanban.py --> board.md (between storyforge:board markers)
+features/FEAT-NNN.md  --+        |
+                                 +-------> dashboard.py, kanban_webui.py
+```
+
+Story and feature files are the source of truth. `kanban.py` is the only parser, so
+the board, the terminal dashboard and the web UI cannot disagree. A `board.md`
+without markers was written by hand and is only converted on request
+(`kanban.py sync --adopt`, which keeps the original as `board.legacy.md`).
 
 ## Security Architecture
 
@@ -203,7 +220,7 @@ The global `settings.json` blocks access to sensitive files:
 
 | Category | Paths blocked |
 |---|---|
-| Environment files | `.env`, `.env.*` |
+| Environment files | `.env`, `.env.*`, in any directory |
 | SSH keys | `~/.ssh/**` |
 | Cloud credentials | `~/.aws/**`, `~/.config/gcloud/**`, `~/.azure/**` |
 | Container/orchestration | `~/.kube/**`, `~/.docker/**` |
@@ -211,15 +228,18 @@ The global `settings.json` blocks access to sensitive files:
 
 ### Command Guardrails (Global + Project)
 
-PreToolUse hooks on Bash commands block:
+Deny rules for the Bash and PowerShell tools block:
 
 | Pattern | Risk |
 |---|---|
-| `rm -rf /` | System destruction |
-| `git push --force` / `git push -f` | History rewrite |
+| Deleting `/`, `~`, `$HOME` | System destruction |
+| `git push` with `--force`, `-f` or `+ref` | History rewrite |
 | `git reset --hard` | Data loss |
 | `chmod 777` | Insecure permissions |
-| `\| bash` / `\|bash` | Arbitrary code execution |
+| Piping into `bash`, `sh`, `Invoke-Expression` | Arbitrary code execution |
+
+`tests/test_guardrails.py` lists the commands that must and must not be blocked.
+`tests/test_guardrails_e2e.py` checks them against a real Claude Code session.
 
 ### Security Audit
 
@@ -229,7 +249,7 @@ The `/security-audit` skill and `security_audit.py` script scan `.claude/` and
 - Injection patterns
 - Weak crypto usage
 - Dangerous file permissions
-- Unsafe StoryForge configuration
+- Unsafe StoryForge configuration, including rules and hook filters that never match
 
 ## File Organization
 
@@ -240,13 +260,13 @@ storyforge/
     home/                        # Global layer (~/.claude/) — thin
       .claude/
         CLAUDE.md                # Identity + anti-drift (~27 lines)
-        settings.json            # Security deny rules + PreToolUse guardrails
+        settings.json            # Permission deny rules
         agents/                  # 8 universal agents
         skills/                  # 4 global skills
     project/                     # Project layer — rich
       .claude/
         CLAUDE.md                # Full delivery rules
-        settings.json            # All hooks + deny rules
+        settings.json            # Hooks + deny rules
         rules/                   # kanban.md, storyforge-delivery.md
         skills/                  # 5 project skills
       .kanban/                   # Delivery artifacts
@@ -261,21 +281,21 @@ StoryForge does not pin model IDs. Agent frontmatter uses `model: inherit`
 (default) so agents follow the session model, which lets StoryForge benefit
 from new Claude releases without template edits.
 
-### Current baseline (verified 2026-04-17)
+### Current baseline (verified 2026-12-25)
 
 | Feature | Status | StoryForge use |
 |---|---|---|
-| Opus 4.7 (1M context) | Native | Auto-adopted via `inherit`; no template changes required |
+| New Claude models | Native | Auto-adopted via `inherit`; no template changes required |
 | Fast mode (`/fast`) | Native | Opt-in per session; useful for `upstream-monitor`, `doc-maintainer`, and kanban grooming where latency matters more than depth |
 | Extended thinking | Native | Not forced by templates; agents may use it when needed |
 | Agent teams (`TaskCreated`, `TeammateIdle` hooks) | Native | Classified in `anthropic-source-map.md`; not yet wired into the orchestrator |
-| Scheduled tasks (`CronCreate`, `ScheduleWakeup`) | Native | Used by `upstream-monitor` for daily doc checks |
+| Scheduled tasks (`CronCreate`, `ScheduleWakeup`) | Native | Can run `upstream-monitor` on a schedule |
 | Subagent fields (`effort`, `isolation`, `background`) | Native | Documented; not set in templates — defer to session defaults |
 
 ### Exception: `upstream-monitor`
 
 The only agent pinned to a specific model is `upstream-monitor` (`model: sonnet`).
-This is a cost decision: daily runs would otherwise consume Opus quota for a
+This is a cost decision: scheduled runs would otherwise consume Opus quota for a
 task that is primarily diff-reading and summarization.
 
 ## Technology Decisions

@@ -200,18 +200,48 @@ class TestStoryForgeConfigAudit:
         assert any("Unsafe command" in f.title for f in findings)
         assert any(f.severity == "HIGH" for f in findings)
 
-    def test_detects_missing_pretooluse(self, tmp_path):
-        """Settings with hooks but no PreToolUse should be flagged."""
-        settings = tmp_path / ".claude" / "settings.json"
-        settings.parent.mkdir(parents=True)
-        settings.write_text(json.dumps({
+    def _audit(self, tmp_path, settings):
+        path = tmp_path / ".claude" / "settings.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(settings))
+        return audit_storyforge_config(tmp_path)
+
+    def test_detects_missing_command_guardrails(self, tmp_path):
+        """Neither Bash deny rules nor a PreToolUse hook: destructive commands are unguarded."""
+        findings = self._audit(tmp_path, {
             "permissions": {"deny": ["Edit(.env)"]},
-            "hooks": {
-                "SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}]
-            }
-        }))
-        findings = audit_storyforge_config(tmp_path)
-        assert any("PreToolUse" in f.title for f in findings)
+            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}]},
+        })
+        assert any("destructive commands" in f.title for f in findings)
+
+    def test_bash_deny_rules_count_as_guardrails(self, tmp_path):
+        findings = self._audit(tmp_path, {
+            "permissions": {"deny": ["Bash(git push *--force*)"]},
+            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}]},
+        })
+        assert not any("destructive commands" in f.title for f in findings)
+
+    def test_detects_inert_deny_rules(self, tmp_path):
+        findings = self._audit(tmp_path, {
+            "permissions": {"deny": ["Write(.env)", "Read(//.env)", "Read(~/.ssh/**)", "Write", "Write(*)"]},
+        })
+        inert = [f.line_content for f in findings if "never matches" in f.title]
+        assert inert == ["Write(.env)", "Read(//.env)"]
+
+    def test_detects_hook_filter_that_never_fires(self, tmp_path):
+        findings = self._audit(tmp_path, {
+            "permissions": {"deny": ["Edit(.env)"]},
+            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "command", "if": "chmod 777", "command": "exit 2"},
+                {"type": "command", "if": "Bash(rm *)", "command": "exit 2"},
+            ]}]},
+        })
+        broken = [f for f in findings if "never fires" in f.title]
+        assert [f.line_content for f in broken] == ["chmod 777"]
+        assert broken[0].severity == "HIGH"
+
+    def test_shipped_templates_have_no_config_findings(self):
+        assert audit_storyforge_config(REPO_ROOT) == []
 
     def test_no_false_positive_on_pretooluse_blockers(self, tmp_path):
         """PreToolUse hooks that block dangerous commands should not be flagged."""

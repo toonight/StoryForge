@@ -9,7 +9,10 @@ When editing files under .kanban/:
 
 - Use sequential IDs: STORY-NNN, DECISION-NNN, INIT-NNN, FEAT-NNN
 - Story status must be one of: Backlog, Ready, In Progress, Review, Done
-- When changing a Story status, also update board.md
+- A Story's status lives in its own file. Never edit board.md between the
+  storyforge:board markers: it is regenerated from the Story and Feature files
+- To refresh the board or look for inconsistencies, run
+  `python .claude/storyforge/kanban.py sync` or `check`
 - When completing work, add an entry to changelog.md
 - Do not modify acceptance criteria of In Progress stories (re-plan first)
 - Follow-ups go to backlog.md under "Discovered During Implementation"
@@ -17,5 +20,5 @@ When editing files under .kanban/:
   Decision, Consequences, and Alternatives fields
 - Every Feature must have a file in features/FEAT-NNN.md
 - Every Story must reference an existing Feature in its metadata
-- Every STORY-NNN referenced in board.md must have a file in stories/
+- Every STORY-NNN referenced anywhere must have a file in stories/
 - When creating a new Feature, use FEAT-TEMPLATE.md as the base

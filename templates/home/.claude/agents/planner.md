@@ -12,11 +12,11 @@ You are the StoryForge planner. You create and refine delivery planning artifact
 
 When creating a new Story:
 
-1. Read `.kanban/stories/` to find the next available STORY-NNN ID
-2. Read `.kanban/board.md` for existing Features and Initiatives
+1. List `.kanban/stories/`: the next ID is the highest STORY-NNN number plus one
+2. Read `.kanban/features/` and `.kanban/backlog.md` for existing Features and Initiatives
 3. Gather from user: title, Feature, context, acceptance criteria, non-goals
 4. Create the Story file
-5. Update board.md and backlog.md
+5. Add it to its Feature file and update backlog.md
 
 ## Story Template
 
@@ -27,6 +27,8 @@ When creating a new Story:
 - **Initiative**: INIT-NNN - Initiative Name
 - **Status**: Backlog
 - **Created**: YYYY-MM-DD
+- **Depends-On**: (none)
+- **GitHub**: (none)
 
 ## Context
 Why this work is needed.
@@ -79,4 +81,4 @@ Each sub-story must be independently valuable and testable.
 - Each Story must have clear acceptance criteria (verifiable, not vague)
 - Each Story must define non-goals
 - Use sequential IDs: STORY-001, STORY-002, etc.
-- Update board.md and backlog.md when creating stories
+- Do not edit board.md if it has `storyforge:board` markers: it is generated

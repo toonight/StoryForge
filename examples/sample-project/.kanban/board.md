@@ -1,35 +1,38 @@
 # Sample Project Kanban Board
 
-## Initiative: INIT-001 - Build Sample Application
+<!-- storyforge:board:start -->
+<!-- Generated from stories/ and features/. Edit those files, not this section. -->
+
+## Stories
 
 ### Backlog
 
-| ID | Title | Feature | Assignee |
+| ID | Title | Feature | Criteria |
 |---|---|---|---|
-| STORY-002 | Add input validation | FEAT-001 | - |
+| STORY-002 | Add Input Validation | FEAT-001 | 0/2 |
 
 ### Ready
 
-(No items)
+(No stories)
 
 ### In Progress
 
-| ID | Title | Feature | Assignee |
+| ID | Title | Feature | Criteria |
 |---|---|---|---|
-| STORY-001 | Create initial application structure | FEAT-001 | Developer |
+| STORY-001 | Create Initial Application Structure | FEAT-001 | 0/4 |
 
 ### Review
 
-(No items)
+(No stories)
 
 ### Done
 
-(No items)
-
----
+(No stories)
 
 ## Features
 
-| ID | Title | Initiative | Status |
-|---|---|---|---|
-| FEAT-001 | Core Application | INIT-001 | In Progress |
+| ID | Title | Initiative | Status | Stories done |
+|---|---|---|---|---|
+| FEAT-001 | Core Application | INIT-001 | In Progress | 0/2 |
+
+<!-- storyforge:board:end -->

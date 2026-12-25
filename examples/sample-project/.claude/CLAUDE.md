@@ -31,7 +31,7 @@ Never start implementation without an active Story.
 1. **Planning**: Identify Initiative, Feature, Story. Check `.kanban/board.md`
 2. **Implementation**: Work only within the active Story scope
 3. **Validation**: Run tests, verify acceptance criteria
-4. **Artifact Updates**: Update board, story status, changelog, docs
+4. **Artifact Updates**: Update story status, changelog, docs (the board follows)
 
 ### Anti-Scope-Drift Rules
 
@@ -48,7 +48,7 @@ Work is not Done unless:
 - Validation was run
 - Security audit run with no CRITICAL/HIGH findings (per sprint or release)
 - Documentation was updated if needed
-- `.kanban/` artifacts were updated (story status, board, changelog)
+- `.kanban/` artifacts were updated (story status, changelog)
 - Follow-ups and risks were captured in backlog
 
 ### Kanban States
@@ -60,12 +60,13 @@ Backlog -> Ready -> In Progress -> Review -> Done
 ### Delivery Artifacts
 
 The `.kanban/` directory contains:
-- `board.md` — Current state of all work
+- `board.md` — Current state of all work, generated from the files below: never edit it by hand
 - `backlog.md` — Backlog of initiatives, features, and items
 - `sprint.md` — Current sprint (optional)
 - `decisions.md` — Architectural decision records
 - `changelog.md` — Delivery changelog
-- `stories/` — Individual story files
+- `stories/` — Individual story files; their Status field is the source of truth
+- `features/` — Individual feature files
 
 ### Session Discipline
 

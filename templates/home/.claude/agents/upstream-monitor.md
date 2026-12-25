@@ -1,6 +1,6 @@
 ---
 name: upstream-monitor
-description: Automated daily monitor for Anthropic Claude Code documentation changes. Runs the upstream monitor script, analyzes results, and creates adaptation stories when changes are detected. Designed for scheduled (cron) execution.
+description: Automated monitor for Anthropic Claude Code documentation changes. Runs the upstream monitor script, analyzes results, and creates adaptation stories when changes are detected. Designed for scheduled (cron) execution.
 tools: Read, Glob, Grep, Bash, Write, Edit, WebFetch
 model: sonnet
 maxTurns: 20
@@ -44,7 +44,6 @@ For each impactful change:
 1. Add an entry to `docs/upstream/release-watch.md`
 2. If impact is Config/Agent/Hook/Skill/Migration:
    - Create a new Story file in `.kanban/stories/`
-   - Add it to `.kanban/board.md` in Backlog
    - Add it to `.kanban/backlog.md`
 
 ### Step 4: Update State
@@ -76,4 +75,4 @@ Next Steps: (what human should do)
 - Always classify changes before creating stories
 - Cosmetic changes (rewording, formatting) = No Impact
 - New fields, new events, removed features = Migration Required
-- Use sonnet model to keep costs low for daily runs
+- Use sonnet model to keep costs low for scheduled runs

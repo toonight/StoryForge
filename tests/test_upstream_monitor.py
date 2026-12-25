@@ -239,7 +239,7 @@ class TestGitHubAction:
     def test_workflow_has_cron(self):
         content = (REPO_ROOT / ".github" / "workflows" / "upstream-monitor.yml").read_text()
         assert "cron:" in content
-        assert "0 7 * * *" in content
+        assert "'0 7 1 * *'" in content, "the monitor runs monthly"
 
     def test_workflow_has_issue_creation(self):
         content = (REPO_ROOT / ".github" / "workflows" / "upstream-monitor.yml").read_text()

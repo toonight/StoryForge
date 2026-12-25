@@ -9,6 +9,7 @@
 <p align="center">
   <a href="#quick-start">Quick Start</a> &nbsp;&bull;&nbsp;
   <a href="#how-it-works">How It Works</a> &nbsp;&bull;&nbsp;
+  <a href="#the-board">Board</a> &nbsp;&bull;&nbsp;
   <a href="#dashboard">Dashboard</a> &nbsp;&bull;&nbsp;
   <a href="#web-ui">Web UI</a> &nbsp;&bull;&nbsp;
   <a href="#documentation">Documentation</a> &nbsp;&bull;&nbsp;
@@ -24,7 +25,7 @@ Claude Code is powerful, but without structure it drifts. You start fixing a bug
 
 **StoryForge solves this.** It wraps Claude Code in a lightweight agile operating system:
 
-- Every session starts with a **board check** — what's in progress, what's next
+- Every session starts with a **board check** — which story is in progress
 - Every piece of work maps to an **Initiative > Feature > Story > Task** hierarchy
 - New ideas go to **Backlog**, not into the current scope
 - A **portfolio-orchestrator** agent enforces discipline across all projects
@@ -39,19 +40,22 @@ StoryForge uses a **thin global, rich project** architecture. The global layer p
 ```
 ~/.claude/  (thin — security + agents)     Per-project  (rich — delivery)
   CLAUDE.md      (~27 lines, identity)       .claude/CLAUDE.md   (full delivery rules)
-  settings.json  (deny rules, guardrails)    .claude/settings.json (hooks + deny rules)
+  settings.json  (permission deny rules)     .claude/settings.json (hooks + deny rules)
   agents/        (8 agents)                  .claude/rules/      (kanban, discipline)
   skills/        (4 global skills)           .claude/skills/     (5 project skills)
+                                             .claude/storyforge/ (dashboards, board sync)
                                              .kanban/
-                                               board.md, backlog.md, sprint.md
-                                               stories/, decisions.md, changelog.md
+                                               stories/, features/  (source of truth)
+                                               board.md             (generated)
+                                               backlog.md, sprint.md
+                                               decisions.md, changelog.md
 ```
 
 | Layer | What it provides |
 |:------|:-----------------|
-| **Global** (`~/.claude/`) | Identity, anti-drift, security deny rules, PreToolUse guardrails, universal agents, global skills |
-| **Project** (`.claude/`) | Full delivery rules, all hooks (SessionStart, PostToolUse, Stop, Notification), project skills, rules |
-| **Kanban** (`.kanban/`) | Delivery tracking artifacts (board, stories, backlog, sprint, decisions, changelog) |
+| **Global** (`~/.claude/`) | Identity, anti-drift, permission deny rules, universal agents, global skills |
+| **Project** (`.claude/`) | Full delivery rules, hooks (SessionStart, PostToolUse, Stop, Notification), deny rules, project skills, tools |
+| **Kanban** (`.kanban/`) | Delivery tracking artifacts (stories, features, board, backlog, sprint, decisions, changelog) |
 
 ### Agents (8 — global)
 
@@ -61,10 +65,10 @@ StoryForge uses a **thin global, rich project** architecture. The global layer p
 | `planner` | Creates initiatives, features, stories with acceptance criteria |
 | `implementer` | Executes bounded work within the active story scope |
 | `reviewer` | Verifies quality, story compliance, and artifact consistency |
-| `doc-maintainer` | Updates board, changelog, decisions, and backlog |
+| `doc-maintainer` | Updates story status, changelog, decisions, and backlog |
 | `security-auditor` | Post-sprint security review — scans for secrets, injections, misconfigs |
 | `upstream-watch` | Monitors Anthropic docs for changes that affect StoryForge |
-| `upstream-monitor` | Automated daily monitoring (sonnet model) |
+| `upstream-monitor` | Automated monitoring, for scheduled runs (sonnet model) |
 
 ### Skills
 
@@ -87,24 +91,35 @@ StoryForge uses a **thin global, rich project** architecture. The global layer p
 | `/doc-update` | Update delivery artifacts after work completes |
 | `/gh-link` | Link a story to a GitHub issue or PR |
 
+Claude can also use `story-write`, `sprint-groom`, `dashboard` and `doc-update` on its own
+when the work calls for them. The other skills only run when you type them.
+
 ### Hooks (project-level)
 
 All hooks are defined in the project's `.claude/settings.json`, not at the global level.
 
 | Event | Behavior |
 |:------|:---------|
-| `SessionStart` | Reminds Claude to check `.kanban/board.md` before working |
-| `SessionStart (resume)` | Re-injects board context on session resume |
-| `Stop` | Reminds to update artifacts if changes were made (loop-safe) |
-| `PostToolUse` | Reminds to update board when story files are edited |
-| `Notification` | Alerts when Claude needs user input |
+| `SessionStart` | Tells Claude how many stories exist and which one is in progress (new, resumed, cleared, compacted or forked session) |
+| `PostToolUse` | Regenerates `board.md` when a story or feature file is edited, and tells Claude about inconsistencies |
+| `Stop` | Shows you a reminder when there are uncommitted changes but nothing in `.kanban/` was updated |
+| `Notification` | Rings the terminal bell when Claude needs your permission |
 
-### Security (global-level)
+### Security
 
-| Mechanism | What it does |
-|:----------|:-------------|
-| Permission deny rules | Blocks access to `.env`, `.ssh`, `.aws`, `gcloud`, `.azure`, `.kube`, `.docker`, `.npmrc`, `.git-credentials` |
-| PreToolUse guardrails | Blocks `rm -rf /`, force push, hard reset, `chmod 777`, pipe to bash (exit code 2) |
+Guardrails are [permission deny rules](https://code.claude.com/docs/en/permissions), enforced by
+Claude Code itself for both the Bash and PowerShell tools.
+
+| Rules | What they block | Where |
+|:------|:----------------|:------|
+| Credentials | Reading or editing `.env` files anywhere on disk, `~/.ssh`, `~/.aws`, `gcloud`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.npmrc`, `~/.git-credentials` | Global |
+| Secrets | Reading or editing the project's `.env` files and `secrets/` | Project |
+| Destructive commands | Force push, hard reset, `chmod 777`, piping into a shell, deleting `/` or the home directory | Global + project |
+
+These rules match the text of a command. They stop common mistakes, but they are not a security
+boundary: the same action written differently (`git -C dir push -f`, a script) is not caught.
+
+`/security-audit` also reports deny rules and hook filters that Claude Code would silently ignore.
 
 ### Kanban Flow
 
@@ -144,6 +159,9 @@ cd StoryForge
 </tr>
 </table>
 
+The installer merges into an existing `~/.claude/`: your own settings and instructions are kept,
+changed files are backed up, and running it again is safe.
+
 ### 2. Bootstrap a project
 
 ```bash
@@ -156,24 +174,55 @@ cd /path/to/your-project
 /path/to/StoryForge/scripts/bootstrap_project.ps1
 ```
 
-This creates `.claude/` (project config with delivery rules, hooks, skills, and rules) and `.kanban/` (delivery artifacts).
+This creates `.claude/` (delivery rules, hooks, skills, rules, and tools) and `.kanban/` (delivery artifacts).
+Existing files are kept, and hooks are merged into an existing `.claude/settings.json`.
+
+The dashboards, the automatic board update and the settings merge need Python 3.8+. Hooks run in
+Bash, so Windows needs [Git for Windows](https://git-scm.com/download/win).
 
 ### 3. Start working
 
 ```
 1. Open Claude Code in your project
-2. Claude reads the board automatically (SessionStart hook)
+2. Claude is told which story is in progress (SessionStart hook)
 3. Use /story-write to plan your first story
 4. Implement within the story scope
 5. Use /doc-update when done
 ```
+
+### Upgrading from an earlier version
+
+```bash
+./scripts/install_storyforge.sh                              # refreshes ~/.claude/
+cd /path/to/your-project
+/path/to/StoryForge/scripts/bootstrap_project.sh --update    # -Update in PowerShell
+python .claude/storyforge/kanban.py sync --adopt             # lets StoryForge generate board.md
+```
+
+Earlier guardrails had serious gaps: `.env` files stayed readable, and the project hooks meant to block
+dangerous commands never ran. Upgrading replaces them. `--update` backs up any skill or rule you customized before
+refreshing it, and `--adopt` keeps your previous board as `board.legacy.md`.
+
+## The Board
+
+Each story's `Status` field, in its own file, is the single source of truth. `board.md` is generated
+from the story and feature files, so the board, the terminal dashboard and the web UI always agree.
+
+```bash
+python .claude/storyforge/kanban.py sync     # regenerate board.md (the hook does this for you)
+python .claude/storyforge/kanban.py check    # list inconsistencies; exit code 1 if any
+```
+
+`check` finds unknown statuses, missing story or feature files, several stories in progress, and an
+outdated board. Only the part of `board.md` between the `storyforge:board` markers is generated:
+anything you write outside it is kept, and a board without markers is never overwritten.
 
 ## Dashboard
 
 StoryForge includes a terminal dashboard that renders your Kanban state at a glance.
 
 ```bash
-python scripts/dashboard.py
+python .claude/storyforge/dashboard.py
 ```
 
 ```
@@ -200,7 +249,7 @@ python scripts/dashboard.py
   SPRINT
     Sprint 3 — API Hardening
     Stories: 4 total, 2 done, 1 in progress, 1 remaining
-    Burndown: ██████████████████████░░░░░░░░ 50%
+    Progress: ██████████████████████░░░░░░░░ 50%
 ```
 
 - Python 3.8+ (stdlib only, zero dependencies)
@@ -212,18 +261,20 @@ python scripts/dashboard.py
 For a visual board, StoryForge also includes a local web interface:
 
 ```bash
-python scripts/kanban_webui.py
+python .claude/storyforge/kanban_webui.py
 ```
 
 Opens a browser with an interactive Kanban board featuring:
 
 - **Board view** — 5 columns (Backlog, Ready, In Progress, Review, Done) with story cards
 - **Features view** — grid of all features grouped by initiative
-- **Backlog view** — future work items
+- **Backlog view** — backlog items and discoveries
+- **Warnings** — inconsistencies between `.kanban/` files
 - **Story modals** — click any card to see details, acceptance criteria, and progress
 - **JSON API** — available at `/api/board` for integrations
 
-Dark theme, zero dependencies, runs on `http://127.0.0.1:8742`.
+Dark theme, zero dependencies, runs on `http://127.0.0.1:8742`. If that port is taken, the next free
+one is used; if the project is already being served, the existing page is opened.
 
 ## Cross-Platform
 
@@ -235,6 +286,7 @@ Every script ships in both **Bash** and **PowerShell**:
 | Bootstrap a project | `bootstrap_project.sh` | `bootstrap_project.ps1` |
 | Validate templates | `validate_templates.sh` | `validate_templates.ps1` |
 | Sync upstream docs | `sync_upstream_docs.sh` | `sync_upstream_docs.ps1` |
+| Board generation and checks | `kanban.py` | `kanban.py` |
 | Kanban dashboard | `dashboard.py` | `dashboard.py` |
 | Kanban web UI | `kanban_webui.py` | `kanban_webui.py` |
 | Security audit | `security_audit.py` | `security_audit.py` |
@@ -249,7 +301,7 @@ StoryForge clearly separates what comes from Anthropic and what it adds on top:
 |:---------------|:--------|:--------|
 | **Native** | Officially supported by Claude Code | `CLAUDE.md` loading, hooks, agent frontmatter, permissions |
 | **Convention** | StoryForge pattern layered on native primitives | Kanban board, story templates, agile workflow rules |
-| **Enforcement** | Native mechanism used for guarantees | Permission deny rules, hook-based validators |
+| **Enforcement** | Native mechanism used for guarantees | Permission deny rules |
 
 > CLAUDE.md guidance is contextual. Settings and permissions are enforcement.
 > Hooks are lifecycle automation. Kanban discipline is a StoryForge convention.
@@ -284,16 +336,16 @@ storyforge/
       agents/                 # 8 agent definitions
       skills/                 # 4 global skills
       CLAUDE.md               # Identity + anti-drift (~27 lines)
-      settings.json           # Security deny rules + PreToolUse guardrails
+      settings.json           # Permission deny rules
     project/                  # Project layer — rich
       .claude/                # Delivery rules, hooks, skills, rules
         skills/               # 5 project skills
         rules/                # kanban.md, storyforge-delivery.md
         CLAUDE.md             # Full delivery rules
-        settings.json         # All hooks + deny rules
+        settings.json         # Hooks + deny rules
       .kanban/                # Kanban artifact templates
   scripts/                    # Bash + PowerShell + Python tooling
-  tests/                      # 265 pytest tests
+  tests/                      # pytest suite, run in CI on Linux and Windows
   examples/                   # Sample project with populated .kanban/
 ```
 
@@ -305,6 +357,9 @@ python -m pytest tests/ -v
 
 # Run the template validation script
 bash scripts/validate_templates.sh     # or .\scripts\validate_templates.ps1
+
+# Optional: check the guardrails against a real Claude Code session (uses some tokens)
+STORYFORGE_E2E=1 python -m pytest tests/test_guardrails_e2e.py -v
 ```
 
 ## Changelog

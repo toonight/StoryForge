@@ -12,7 +12,7 @@ StoryForge v2 uses a "thin global, rich project" model:
 The repo also contains:
 - `docs/` - Architecture, operating model, source of truth policy, upstream tracking
 - `scripts/` - Install, bootstrap, validation, upstream sync
-- `tests/` - Python pytest suite (238+ tests)
+- `tests/` - Python pytest suite
 - `examples/` - Sample project demonstrating the framework
 
 ## Key Rules
@@ -47,9 +47,10 @@ bash scripts/validate_templates.sh
 
 - `templates/home/.claude/agents/` - Agent definitions (8 agents)
 - `templates/home/.claude/skills/` - Global skill definitions (4 skills)
-- `templates/home/.claude/settings.json` - Global settings (security deny rules + guardrails)
+- `templates/home/.claude/settings.json` - Global settings (deny rules only)
 - `templates/project/.claude/skills/` - Project skill definitions (5 skills)
 - `templates/project/.claude/settings.json` - Project settings (hooks + deny rules)
+- `scripts/kanban.py` - Only parser for .kanban/; bootstrap copies it into projects
 - `templates/project/.claude/rules/` - Project rules (kanban.md, storyforge-delivery.md)
 - `templates/project/.kanban/stories/STORY-TEMPLATE.md` - Story template
 - `docs/anthropic-source-map.md` - Capability classification

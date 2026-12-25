@@ -81,41 +81,44 @@ if [ "$MIGRATE" = "true" ]; then
     echo ""
 fi
 
-# Install CLAUDE.md
-echo "Installing CLAUDE.md..."
-if [ -f "$TARGET_DIR/CLAUDE.md" ]; then
-    if [ -s "$TARGET_DIR/CLAUDE.md" ]; then
-        echo "  WARNING: Existing CLAUDE.md has content."
-        if [ "$FORCE" != "true" ]; then
-            echo "  The StoryForge CLAUDE.md will be APPENDED to your existing file."
-            echo "  Use --force to replace instead."
-            mkdir -p "$BACKUP_DIR"
-            cp "$TARGET_DIR/CLAUDE.md" "$BACKUP_DIR/CLAUDE.md"
-            echo "" >> "$TARGET_DIR/CLAUDE.md"
-            echo "" >> "$TARGET_DIR/CLAUDE.md"
-            cat "$TEMPLATE_DIR/CLAUDE.md" >> "$TARGET_DIR/CLAUDE.md"
-            echo "  APPENDED: CLAUDE.md"
-        else
-            install_file "$TEMPLATE_DIR/CLAUDE.md"
-        fi
-    else
-        install_file "$TEMPLATE_DIR/CLAUDE.md"
+# Find a working Python 3 (Windows may expose a non-functional python3 stub)
+PYTHON=""
+for candidate in python3 python py; do
+    if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
+        PYTHON="$candidate"
+        break
     fi
-else
+done
+
+# Install CLAUDE.md: one marked block, refreshed on every run
+echo "Installing CLAUDE.md..."
+if [ "$FORCE" = "true" ] || [ ! -s "$TARGET_DIR/CLAUDE.md" ]; then
     install_file "$TEMPLATE_DIR/CLAUDE.md"
+elif [ -n "$PYTHON" ]; then
+    "$PYTHON" "$SCRIPT_DIR/merge_config.py" claude-md \
+        "$TEMPLATE_DIR/CLAUDE.md" "$TARGET_DIR/CLAUDE.md" --backup-dir "$BACKUP_DIR"
+elif grep -q "StoryForge execution framework" "$TARGET_DIR/CLAUDE.md"; then
+    echo "  EXISTS: CLAUDE.md already contains the StoryForge block (skipped)"
+else
+    mkdir -p "$BACKUP_DIR"
+    cp "$TARGET_DIR/CLAUDE.md" "$BACKUP_DIR/CLAUDE.md"
+    printf '\n\n' >> "$TARGET_DIR/CLAUDE.md"
+    cat "$TEMPLATE_DIR/CLAUDE.md" >> "$TARGET_DIR/CLAUDE.md"
+    echo "  APPENDED: CLAUDE.md"
 fi
 
-# Install settings.json
+# Install settings.json: merged into existing settings, never replaced
 echo ""
 echo "Installing settings.json..."
-if [ -f "$TARGET_DIR/settings.json" ]; then
-    echo "  WARNING: Existing settings.json found."
-    echo "  StoryForge settings template saved as settings.storyforge.json"
-    echo "  You should manually merge the StoryForge deny rules and PreToolUse hooks."
-    cp "$TEMPLATE_DIR/settings.json" "$TARGET_DIR/settings.storyforge.json"
-    echo "  SAVED: settings.storyforge.json (merge manually)"
-else
+if [ ! -f "$TARGET_DIR/settings.json" ]; then
     install_file "$TEMPLATE_DIR/settings.json"
+elif [ -n "$PYTHON" ] && "$PYTHON" "$SCRIPT_DIR/merge_config.py" settings \
+        "$TEMPLATE_DIR/settings.json" "$TARGET_DIR/settings.json" --backup-dir "$BACKUP_DIR"; then
+    rm -f "$TARGET_DIR/settings.storyforge.json"
+else
+    cp "$TEMPLATE_DIR/settings.json" "$TARGET_DIR/settings.storyforge.json"
+    echo "  WARNING: settings.json was NOT changed, so the guardrails are not active yet."
+    echo "  Merge the deny rules from settings.storyforge.json by hand."
 fi
 
 # Install agents
@@ -145,14 +148,14 @@ echo "=== Installation Complete ==="
 echo ""
 echo "Installed (thin global layer):"
 echo "  - CLAUDE.md (identity + anti-drift rules)"
-echo "  - settings.json (security deny rules + PreToolUse guardrails)"
+echo "  - settings.json (deny rules for credentials and destructive commands)"
 echo "  - agents/ (8 universal agents)"
 echo "  - skills/ (4 global: kanban-bootstrap, release-adapt, security-audit, upstream-check)"
 echo ""
 echo "Next steps:"
-echo "  1. If settings.storyforge.json was created, merge it into your settings.json"
-echo "  2. Run bootstrap_project.sh in each project to install delivery hooks + skills"
-echo "  3. Use /kanban-bootstrap in a project to set up delivery tracking"
+echo "  1. Run bootstrap_project.sh in each project to install delivery hooks + skills"
+echo "     (add --update for projects bootstrapped with an earlier version)"
+echo "  2. Use /kanban-bootstrap in a project to set up delivery tracking"
 echo ""
 echo "Note: Delivery hooks, project skills (story-write, dashboard, sprint-groom,"
 echo "  doc-update, gh-link), and delivery rules are now project-level."

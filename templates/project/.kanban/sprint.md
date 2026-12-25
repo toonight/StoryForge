@@ -7,9 +7,13 @@
 
 ### Sprint Backlog
 
-| ID | Title | Status |
-|---|---|---|
+| ID | Title |
+|---|---|
 
 ### Sprint Notes
 
 (No notes yet)
+
+## Completed Sprints
+
+(No completed sprints yet)

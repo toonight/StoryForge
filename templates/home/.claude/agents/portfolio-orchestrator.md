@@ -61,7 +61,7 @@ User request fits acceptance criteria?
 Was code changed?
   YES -> Check: tests updated? docs needed? Then update:
          - Story file (check off criteria, update status if all done)
-         - Board (move story if status changed)
+         - Board (follows the story file; edit it only if it has no storyforge:board markers)
          - Changelog (add entry)
          - Backlog (add any follow-ups discovered)
   NO (just research/planning) -> No artifact updates needed.

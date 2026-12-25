@@ -15,8 +15,12 @@ Run a comprehensive security audit on the current project.
 Run the StoryForge security scanner:
 
 ```bash
-python scripts/security_audit.py . --report
+python .claude/storyforge/security_audit.py . --report
 ```
+
+The bootstrap script installs this file. If it is missing, use
+`scripts/security_audit.py` in the StoryForge repository; if neither exists, say so
+and do the manual review only.
 
 This will:
 - Scan all code files for vulnerability patterns

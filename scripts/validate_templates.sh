@@ -213,6 +213,10 @@ echo "Checking scripts..."
 check_file "scripts/install_storyforge.sh" "Install script"
 check_file "scripts/bootstrap_project.sh" "Bootstrap script"
 check_file "scripts/validate_templates.sh" "Validation script"
+check_file "scripts/merge_config.py" "Config merge used by the installers"
+for tool in kanban.py dashboard.py kanban_webui.py security_audit.py; do
+    check_file "scripts/$tool" "Tool installed by bootstrap"
+done
 
 # Summary
 echo ""

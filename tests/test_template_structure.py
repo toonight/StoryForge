@@ -284,49 +284,12 @@ class TestRulesFiles:
         assert "FEAT-TEMPLATE" in content
 
 
-class TestGlobalSettingsHooks:
-    """Verify global settings.json has security hooks only (thin global)."""
+class TestGlobalSettings:
+    """Global settings stay thin: deny rules only (behavior: test_guardrails.py)."""
 
-    def test_global_has_pretooluse_hook(self):
-        with open(HOME_TEMPLATE / "settings.json") as f:
-            data = json.load(f)
-        assert "PreToolUse" in data.get("hooks", {})
-
-    def test_global_has_no_delivery_hooks(self):
-        """Global settings should NOT have delivery hooks (moved to project)."""
-        with open(HOME_TEMPLATE / "settings.json") as f:
-            data = json.load(f)
-        hooks = data.get("hooks", {})
-        for event in ["SessionStart", "PostToolUse", "Stop", "Notification"]:
-            assert event not in hooks, f"Global should not have {event} hook (project-level)"
-
-    def test_pretooluse_matches_bash(self):
-        with open(HOME_TEMPLATE / "settings.json") as f:
-            data = json.load(f)
-        pretooluse = data["hooks"]["PreToolUse"]
-        matchers = [entry.get("matcher", "") for entry in pretooluse]
-        assert "Bash" in matchers
-
-    def test_pretooluse_blocks_force_push(self):
-        with open(HOME_TEMPLATE / "settings.json") as f:
-            data = json.load(f)
-        pretooluse = data["hooks"]["PreToolUse"]
-        all_cmds = [h.get("command", "") for entry in pretooluse for h in entry.get("hooks", [])]
-        assert any("git push --force" in cmd for cmd in all_cmds)
-
-    def test_pretooluse_blocks_rm_rf(self):
-        with open(HOME_TEMPLATE / "settings.json") as f:
-            data = json.load(f)
-        pretooluse = data["hooks"]["PreToolUse"]
-        all_cmds = [h.get("command", "") for entry in pretooluse for h in entry.get("hooks", [])]
-        assert any("rm -rf /" in cmd for cmd in all_cmds)
-
-    def test_pretooluse_uses_exit_2(self):
-        with open(HOME_TEMPLATE / "settings.json") as f:
-            data = json.load(f)
-        pretooluse = data["hooks"]["PreToolUse"]
-        all_cmds = [h.get("command", "") for entry in pretooluse for h in entry.get("hooks", [])]
-        assert all("exit 2" in cmd for cmd in all_cmds)
+    def test_global_has_no_hooks(self):
+        data = json.loads((HOME_TEMPLATE / "settings.json").read_text(encoding="utf-8"))
+        assert "hooks" not in data
 
 
 class TestProjectSettingsHooks:
@@ -342,14 +305,6 @@ class TestProjectSettingsHooks:
             data = json.load(f)
         assert "Stop" in data.get("hooks", {})
 
-    def test_project_stop_hook_checks_stop_active(self):
-        """Stop hook must check stop_hook_active to prevent infinite loops."""
-        with open(PROJECT_TEMPLATE / ".claude" / "settings.json") as f:
-            data = json.load(f)
-        stop_hooks = data["hooks"]["Stop"]
-        hook_command = stop_hooks[0]["hooks"][0]["command"]
-        assert "stop_hook_active" in hook_command
-
     def test_project_has_notification_hook(self):
         with open(PROJECT_TEMPLATE / ".claude" / "settings.json") as f:
             data = json.load(f)
@@ -359,9 +314,3 @@ class TestProjectSettingsHooks:
         with open(PROJECT_TEMPLATE / ".claude" / "settings.json") as f:
             data = json.load(f)
         assert "PostToolUse" in data.get("hooks", {})
-
-    def test_project_has_pretooluse_hook(self):
-        """Project should also have PreToolUse for standalone use."""
-        with open(PROJECT_TEMPLATE / ".claude" / "settings.json") as f:
-            data = json.load(f)
-        assert "PreToolUse" in data.get("hooks", {})

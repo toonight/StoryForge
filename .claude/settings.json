@@ -12,15 +12,12 @@
       "Bash(git commit -m ' *)"
     ],
     "deny": [
-      "Read(//.env)",
-      "Read(//.env.*)",
-      "Edit(//.env)",
-      "Edit(//.env.*)",
-      "Write(//.env)",
-      "Write(//.env.*)",
+      "Read(//**/.env)",
+      "Read(//**/.env.*)",
+      "Edit(//**/.env)",
+      "Edit(//**/.env.*)",
       "Read(~/.ssh/**)",
-      "Edit(~/.ssh/**)",
-      "Write(~/.ssh/**)"
+      "Edit(~/.ssh/**)"
     ]
   }
 }

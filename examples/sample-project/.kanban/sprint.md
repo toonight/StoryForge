@@ -7,10 +7,10 @@
 
 ### Sprint Backlog
 
-| ID | Title | Status |
-|---|---|---|
-| STORY-001 | Create initial application structure | In Progress |
-| STORY-002 | Add input validation | Backlog |
+| ID | Title |
+|---|---|
+| STORY-001 | Create Initial Application Structure |
+| STORY-002 | Add Input Validation |
 
 ### Sprint Notes
 

@@ -13,8 +13,12 @@ of project code and configuration.
 ### Step 1: Run the Automated Scanner
 
 ```bash
-python scripts/security_audit.py . --report
+python .claude/storyforge/security_audit.py . --report
 ```
+
+The bootstrap script installs this file. If it is missing, use
+`scripts/security_audit.py` in the StoryForge repository; if neither exists, say so
+and do the manual review only.
 
 This scans for:
 - Hardcoded secrets (API keys, tokens, passwords, private keys)

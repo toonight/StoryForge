@@ -1,91 +1,97 @@
 {
   "agent-teams": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "38e0e15ca7c0d5494ba793184ddeffb331b30141ad029be1894b2b65d97b96cd",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "ce3c51fad16b166fc792efc5e25d4c9c1e10ec0996378217344507a69694e655",
     "name": "Agent Teams",
     "url": "https://code.claude.com/docs/en/agent-teams"
   },
   "best-practices": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "a3b7c6c9b222e65aaa8147d1dd928d0ecdb1f4777f0fbafbab14951d7a709ea2",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "b157afa828079eb98f77d264c57b29f4f19825c4501d98e7fb518b426dbd8b4f",
     "name": "Best Practices",
     "url": "https://code.claude.com/docs/en/best-practices"
   },
   "cli-reference": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "7f9c8a928183d80f35d5eed78105ac767d06c7bc83962420620fb53ce6730000",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "32883b3c4637625aa36ee966b52991162eb39216e7d101ad25b504b0eea6d259",
     "name": "CLI Reference",
     "url": "https://code.claude.com/docs/en/cli-reference"
   },
   "common-workflows": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "193a6d992dc4c2e1cf9bb0ec921aa7bf2f1bc84415b5e9245cd82b6a1537d442",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "a284160faf97b5fa5df25777ff59b2d5a08529314658859305afbfd9f47fcf46",
     "name": "Common Workflows",
     "url": "https://code.claude.com/docs/en/common-workflows"
   },
   "github-actions": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "81e811327d826588a0f0b1ac91f8731a2086cabe3d5f8d86da667f8d6799c66c",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "57abe280baad169a4f579cb70021daf89bdf2615bd8d0636a792fb4b9ae6a2df",
     "name": "GitHub Actions",
     "url": "https://code.claude.com/docs/en/github-actions"
   },
   "headless": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "e2381a5af18ff58d6e1c1bd41b476470e4f7c1573a84a9c357a968b021c6643a",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "cf412380a8fd5dbbd3726027fe4616e4377eb0b560d57235192a8529cfd3e1a3",
     "name": "Headless Mode",
     "url": "https://code.claude.com/docs/en/headless"
   },
   "hooks": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "e6752a50260e763a5fb26fe35e31274a1ebb93d1ac871d160373266b414b508d",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "764c92a87b2d7bac7facf43cc4dbb57081148f378616376af068482c0ae361b2",
     "name": "Hooks",
     "url": "https://code.claude.com/docs/en/hooks"
   },
   "mcp": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "a786a6241555e1eabdbf69eb567dd07b3238f66926640f4d8db51c04c18871a5",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "0ff021a723391fa755ebe37745e7eeeaeb83f48d6970544f1e3f31488bd5aca5",
     "name": "MCP",
     "url": "https://code.claude.com/docs/en/mcp"
   },
   "memory": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "25f1a97c7bca85c2c9ecdf804be954e6287104bc166cae60e2b8377c7ba1ba55",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "db030d1eb52fc887d92977f200b36f07e876e4102b6da9bc1d0502ee111a6bd2",
     "name": "Memory & CLAUDE.md",
     "url": "https://code.claude.com/docs/en/memory"
   },
   "permission-modes": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "dc3c04634c26d9eb37a6eeca56eaefac39b8c9f9131ede86780c72186ebf98cb",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "d352b19846536e7558f81bebb452deff291569f197e5d42017d92f5bb1e2943c",
     "name": "Permission Modes",
     "url": "https://code.claude.com/docs/en/permission-modes"
   },
   "permissions": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "0df838f1df3f37d9adfd2e6c69d04bc7e68e4a2064b71ab4e8be9d7c573d2711",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "285671ad84f0269c2ca6d5db9bf7d8b5e331a11aa06dfff4370165dc8639d4bb",
     "name": "Permissions",
     "url": "https://code.claude.com/docs/en/permissions"
   },
   "scheduled-tasks": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "5ab6b36e23c6639bfa354b8ec98204077e6eaf4451a8ef319f446618a22fb9c6",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "e5919cf61910d3e3620af3e9308b637bf101f8d6eae0ee6c9ae3574dc991b96b",
     "name": "Scheduled Tasks",
     "url": "https://code.claude.com/docs/en/scheduled-tasks"
   },
   "settings": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "5339ceda4c6dba8a9a8215767e30b1a3725059b86b211805bd17f6963dffa6ea",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "a65aee75e1e290a4535b6dd86b7586adc5b93aec40f82eac76739c11f86d1f71",
     "name": "Settings",
     "url": "https://code.claude.com/docs/en/settings"
   },
+  "settings-reference": {
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "c8b91d61748c211a0a78140a06b6b8b9e03408e5e53a33f04c407918d44501eb",
+    "name": "Settings Reference",
+    "url": "https://code.claude.com/docs/en/settings-reference"
+  },
   "skills": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "9418d3afc2c3dbdabc76e12f7fc8395917042dc86625c30ce910cb487c1da798",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "7147713e32ee5c27cb53079625a9d4e1420bf56f790364579e2cef38294844a1",
     "name": "Skills",
     "url": "https://code.claude.com/docs/en/skills"
   },
   "sub-agents": {
-    "checked": "2026-05-23T11:33:43Z",
-    "hash": "8a49be44dc124d31fbe373e04c46d9b7c0cb53880f55d0db8c3f109cd82d527c",
+    "checked": "2026-12-25T18:51:59Z",
+    "hash": "efa2839ba7947763d6273d2450415870e14c513d66a2c75c691b08bbc20295e1",
     "name": "Subagents",
     "url": "https://code.claude.com/docs/en/sub-agents"
   }

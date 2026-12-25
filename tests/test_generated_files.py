@@ -102,12 +102,6 @@ class TestSettingsContent:
         for path in ["~/.aws/**", "~/.kube/**", "~/.docker/**", "~/.git-credentials"]:
             assert path in deny_str, f"Missing deny rule for {path}"
 
-    def test_has_hooks(self):
-        """Settings should define hooks."""
-        with open(HOME_TEMPLATE / "settings.json") as f:
-            data = json.load(f)
-        assert "hooks" in data
-
 
 class TestSourceMap:
     """Verify anthropic-source-map.md content."""

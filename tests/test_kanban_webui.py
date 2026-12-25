@@ -14,10 +14,8 @@ REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from kanban_webui import (
-    find_board_story_refs,
     find_missing_story_files,
     parse_feature_file,
-    find_board_feature_refs,
     find_missing_feature_files,
     parse_board,
     parse_story_file,
@@ -29,39 +27,11 @@ SAMPLE_PROJECT = REPO_ROOT / "examples" / "sample-project"
 
 # --- Board/Stories Sync (Issue #5) ---
 
-class TestFindBoardStoryRefs:
-    """Test extracting STORY-NNN references from board.md."""
-
-    def test_finds_refs_in_sample_project(self):
-        refs = find_board_story_refs(SAMPLE_PROJECT / ".kanban")
-        assert "STORY-001" in refs
-        assert "STORY-002" in refs
-
-    def test_returns_empty_for_missing_board(self, tmp_path):
-        refs = find_board_story_refs(tmp_path)
-        assert refs == set()
-
-    def test_finds_refs_from_custom_board(self, tmp_path):
-        kanban_dir = tmp_path / ".kanban"
-        kanban_dir.mkdir()
-        (kanban_dir / "board.md").write_text(
-            "| STORY-010 | Some story |\n| STORY-020 | Another |\n"
-        )
-        refs = find_board_story_refs(kanban_dir)
-        assert refs == {"STORY-010", "STORY-020"}
-
-
 class TestFindMissingStoryFiles:
     """Test detection of stories referenced in board.md without files."""
 
-    def test_sample_project_has_missing_story(self):
-        # STORY-002 is referenced in board.md but has no file
-        missing = find_missing_story_files(SAMPLE_PROJECT / ".kanban")
-        assert "STORY-002" in missing
-
-    def test_story_001_is_not_missing(self):
-        missing = find_missing_story_files(SAMPLE_PROJECT / ".kanban")
-        assert "STORY-001" not in missing
+    def test_sample_project_is_complete(self):
+        assert find_missing_story_files(SAMPLE_PROJECT / ".kanban") == []
 
     def test_no_missing_when_all_files_exist(self, tmp_path):
         kanban_dir = tmp_path / ".kanban"
@@ -129,18 +99,6 @@ class TestParseFeatureFile:
         assert feat["story_refs"] == ["STORY-001"]
 
 
-class TestFindBoardFeatureRefs:
-    """Test extracting FEAT-NNN references from board.md."""
-
-    def test_finds_refs_in_sample_project(self):
-        refs = find_board_feature_refs(SAMPLE_PROJECT / ".kanban")
-        assert "FEAT-001" in refs
-
-    def test_returns_empty_for_missing_board(self, tmp_path):
-        refs = find_board_feature_refs(tmp_path)
-        assert refs == set()
-
-
 class TestFindMissingFeatureFiles:
     """Test detection of features referenced in board.md without files."""
 
@@ -181,10 +139,11 @@ class TestParseBoardIntegration:
         feat_ids = [f["id"] for f in board["features"]]
         assert "FEAT-001" in feat_ids
 
-    def test_missing_stories_detected(self):
-        board = parse_board(SAMPLE_PROJECT / ".kanban")
-        # STORY-002 is in board.md but has no file
-        assert "STORY-002" in board["missing_stories"]
+    def test_missing_stories_detected(self, tmp_path):
+        (tmp_path / "board.md").write_text("| STORY-002 | No file |\n")
+        board = parse_board(tmp_path)
+        assert board["missing_stories"] == ["STORY-002"]
+        assert any("STORY-002" in w for w in board["warnings"])
 
     def test_board_with_no_kanban_dir(self, tmp_path):
         kanban_dir = tmp_path / ".kanban"

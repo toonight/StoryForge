@@ -10,6 +10,10 @@
 .PARAMETER ProjectName
     Name of the project. Defaults to the current directory name.
 
+.PARAMETER Update
+    Refresh StoryForge's own skills and rules in a project bootstrapped with an
+    earlier version. Changed files are backed up first.
+
 .EXAMPLE
     .\scripts\bootstrap_project.ps1
     .\scripts\bootstrap_project.ps1 -ProjectName "MyProject"
@@ -17,7 +21,8 @@
 
 [CmdletBinding()]
 param(
-    [string]$ProjectName
+    [string]$ProjectName,
+    [switch]$Update
 )
 
 $ErrorActionPreference = "Stop"
@@ -54,6 +59,48 @@ if (Test-Path (Join-Path $ProjectDir ".kanban")) {
     $SkipKanban = $true
 }
 
+$BackupDir = Join-Path $ProjectDir ".claude\storyforge-backups\$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+$Utf8 = New-Object System.Text.UTF8Encoding($false)
+
+# Find a working Python 3 (Windows may expose a non-functional python3 stub)
+$Python = $null
+foreach ($Candidate in @("py", "python", "python3")) {
+    if (Get-Command $Candidate -ErrorAction SilentlyContinue) {
+        try {
+            & $Candidate -c "import sys; sys.exit(sys.version_info < (3, 8))" | Out-Null
+            if ($LASTEXITCODE -eq 0) { $Python = $Candidate; break }
+        } catch { continue }
+    }
+}
+
+# Copy a template, inserting the project name literally, as UTF-8 without BOM
+function Copy-NamedTemplate {
+    param([string]$Source, [string]$Destination)
+    $Text = [IO.File]::ReadAllText($Source, $Utf8).Replace("{{PROJECT_NAME}}", $ProjectName)
+    [IO.File]::WriteAllText($Destination, $Text, $Utf8)
+}
+
+# Install a StoryForge file: create it, or refresh it with -Update
+function Install-OwnedFile {
+    param([string]$Source, [string]$RelativePath)
+    $Dest = Join-Path $ProjectDir $RelativePath
+    if (-not (Test-Path $Dest)) {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $Dest) -Force | Out-Null
+        Copy-Item $Source $Dest
+        Write-Host "  CREATED: $RelativePath" -ForegroundColor Green
+    } elseif ((Get-FileHash $Source).Hash -eq (Get-FileHash $Dest).Hash) {
+        Write-Host "  CURRENT: $RelativePath"
+    } elseif ($Update) {
+        $Backup = Join-Path $BackupDir $RelativePath
+        New-Item -ItemType Directory -Path (Split-Path -Parent $Backup) -Force | Out-Null
+        Copy-Item $Dest $Backup
+        Copy-Item $Source $Dest -Force
+        Write-Host "  UPDATED: $RelativePath (previous version backed up)" -ForegroundColor Green
+    } else {
+        Write-Host "  EXISTS:  $RelativePath (differs from the template; use -Update to refresh)" -ForegroundColor Yellow
+    }
+}
+
 # Create .claude/ structure
 Write-Host "Setting up .claude/ ..."
 $ClaudeDir = Join-Path $ProjectDir ".claude"
@@ -63,8 +110,7 @@ if (-not (Test-Path $ClaudeDir)) {
 
 $ClaudeMdDest = Join-Path $ClaudeDir "CLAUDE.md"
 if (-not (Test-Path $ClaudeMdDest)) {
-    $Content = (Get-Content (Join-Path $TemplateDir ".claude\CLAUDE.md") -Raw) -replace '\{\{PROJECT_NAME\}\}', $ProjectName
-    Set-Content -Path $ClaudeMdDest -Value $Content -NoNewline
+    Copy-NamedTemplate (Join-Path $TemplateDir ".claude\CLAUDE.md") $ClaudeMdDest
     Write-Host "  CREATED: .claude\CLAUDE.md" -ForegroundColor Green
 } else {
     Write-Host "  EXISTS:  .claude\CLAUDE.md (skipped)" -ForegroundColor Yellow
@@ -75,49 +121,38 @@ if (-not (Test-Path $SettingsDest)) {
     Copy-Item (Join-Path $TemplateDir ".claude\settings.json") $SettingsDest
     Write-Host "  CREATED: .claude\settings.json" -ForegroundColor Green
 } else {
-    Write-Host "  EXISTS:  .claude\settings.json (skipped)" -ForegroundColor Yellow
-}
-
-# Create .claude/rules/
-$RulesSourceDir = Join-Path $TemplateDir ".claude\rules"
-if (Test-Path $RulesSourceDir) {
-    $RulesDestDir = Join-Path $ClaudeDir "rules"
-    if (-not (Test-Path $RulesDestDir)) {
-        New-Item -ItemType Directory -Path $RulesDestDir -Force | Out-Null
+    $Merged = $false
+    if ($Python) {
+        & $Python (Join-Path $ScriptDir "merge_config.py") settings `
+            (Join-Path $TemplateDir ".claude\settings.json") $SettingsDest --backup-dir $BackupDir
+        $Merged = ($LASTEXITCODE -eq 0)
     }
-    $RuleFiles = Get-ChildItem $RulesSourceDir -Filter "*.md"
-    foreach ($RuleFile in $RuleFiles) {
-        $RuleDest = Join-Path $RulesDestDir $RuleFile.Name
-        if (-not (Test-Path $RuleDest)) {
-            Copy-Item $RuleFile.FullName $RuleDest
-            Write-Host "  CREATED: .claude\rules\$($RuleFile.Name)" -ForegroundColor Green
-        }
+    if (-not $Merged) {
+        Write-Host "  WARNING: .claude\settings.json was NOT changed, so StoryForge hooks are not active." -ForegroundColor Yellow
+        Write-Host "  Merge them by hand from $TemplateDir\.claude\settings.json"
     }
 }
 
-# Install project-level skills
-$SkillsSourceDir = Join-Path $TemplateDir ".claude\skills"
-if (Test-Path $SkillsSourceDir) {
-    Write-Host ""
-    Write-Host "Installing project skills..."
-    $SkillsDestDir = Join-Path $ClaudeDir "skills"
-    if (-not (Test-Path $SkillsDestDir)) {
-        New-Item -ItemType Directory -Path $SkillsDestDir -Force | Out-Null
-    }
-    $SkillDirs = Get-ChildItem $SkillsSourceDir -Directory
-    foreach ($SkillDir in $SkillDirs) {
-        $SkillDest = Join-Path $SkillsDestDir $SkillDir.Name
-        if (-not (Test-Path $SkillDest)) {
-            New-Item -ItemType Directory -Path $SkillDest -Force | Out-Null
-            $SkillFiles = Get-ChildItem $SkillDir.FullName -File
-            foreach ($SkillFile in $SkillFiles) {
-                Copy-Item $SkillFile.FullName (Join-Path $SkillDest $SkillFile.Name)
-            }
-            Write-Host "  CREATED: .claude\skills\$($SkillDir.Name)\" -ForegroundColor Green
-        } else {
-            Write-Host "  EXISTS:  .claude\skills\$($SkillDir.Name)\ (skipped)" -ForegroundColor Yellow
-        }
-    }
+Write-Host ""
+Write-Host "Installing rules and skills..."
+foreach ($RuleFile in Get-ChildItem (Join-Path $TemplateDir ".claude\rules") -Filter "*.md") {
+    Install-OwnedFile $RuleFile.FullName ".claude\rules\$($RuleFile.Name)"
+}
+foreach ($SkillDir in Get-ChildItem (Join-Path $TemplateDir ".claude\skills") -Directory) {
+    Install-OwnedFile (Join-Path $SkillDir.FullName "SKILL.md") ".claude\skills\$($SkillDir.Name)\SKILL.md"
+}
+
+# Tools used by the skills and hooks. Not meant to be customized: always refreshed.
+Write-Host ""
+Write-Host "Installing tools..."
+$ToolsDir = Join-Path $ClaudeDir "storyforge"
+New-Item -ItemType Directory -Path $ToolsDir -Force | Out-Null
+foreach ($Tool in @("kanban.py", "dashboard.py", "kanban_webui.py", "security_audit.py")) {
+    Copy-Item (Join-Path $ScriptDir $Tool) (Join-Path $ToolsDir $Tool) -Force
+    Write-Host "  INSTALLED: .claude\storyforge\$Tool" -ForegroundColor Green
+}
+if (-not $Python) {
+    Write-Host "  WARNING: Python 3.8+ was not found. The dashboards and automatic board updates need it." -ForegroundColor Yellow
 }
 
 # Create .kanban/ structure
@@ -134,8 +169,7 @@ if (-not $SkipKanban) {
     foreach ($FileName in $TemplateFiles) {
         $Source = Join-Path $TemplateDir ".kanban\$FileName"
         $Dest = Join-Path $KanbanDir $FileName
-        $Content = (Get-Content $Source -Raw) -replace '\{\{PROJECT_NAME\}\}', $ProjectName
-        Set-Content -Path $Dest -Value $Content -NoNewline
+        Copy-NamedTemplate $Source $Dest
         Write-Host "  CREATED: .kanban\$FileName" -ForegroundColor Green
     }
 
@@ -148,12 +182,27 @@ if (-not $SkipKanban) {
     Write-Host "  CREATED: .kanban\features\FEAT-TEMPLATE.md" -ForegroundColor Green
 }
 
+$BoardPath = Join-Path $ProjectDir ".kanban\board.md"
+if ($SkipKanban -and (Test-Path $BoardPath) -and
+        -not (Select-String -Path $BoardPath -Pattern "storyforge:board:start" -Quiet)) {
+    Write-Host ""
+    Write-Host "NOTE: board.md is maintained by hand. To generate it from the story files:"
+    Write-Host "  python .claude\storyforge\kanban.py sync --adopt"
+}
+
 # Update .gitignore
 $GitignorePath = Join-Path $ProjectDir ".gitignore"
 if (Test-Path $GitignorePath) {
-    $Content = Get-Content $GitignorePath -Raw
+    $Content = [IO.File]::ReadAllText($GitignorePath, $Utf8)
+    $Added = ""
     if ($Content -notmatch "settings\.local\.json") {
-        Add-Content -Path $GitignorePath -Value "`n# Claude Code local settings`n.claude/settings.local.json`n.claude/agent-memory-local/`n.claude/worktrees/"
+        $Added += "`n# Claude Code local settings`n.claude/settings.local.json`n.claude/agent-memory-local/`n.claude/worktrees/`n"
+    }
+    if ($Content -notmatch "storyforge-backups") {
+        $Added += "`n.claude/storyforge-backups/`n"
+    }
+    if ($Added) {
+        [IO.File]::AppendAllText($GitignorePath, $Added, $Utf8)
         Write-Host "  UPDATED: .gitignore" -ForegroundColor Green
     }
 }

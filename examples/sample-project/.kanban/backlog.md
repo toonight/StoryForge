@@ -10,10 +10,9 @@
 
 ## Backlog Items
 
-### FEAT-001: Core Application
-- Create the basic application structure
-- Add input validation
-- Add error handling
+### Error handling
+- Return clear messages for invalid input
+- Log unexpected failures
 
 ---
 

@@ -3,47 +3,51 @@
   "permissions": {
     "deny": [
       "Read(.env)",
-      "Read(.env.*)",
       "Edit(.env)",
+      "Read(.env.*)",
       "Edit(.env.*)",
-      "Write(.env)",
-      "Write(.env.*)",
       "Read(secrets/**)",
       "Edit(secrets/**)",
-      "Write(secrets/**)"
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git reset *--hard*)",
+      "Bash(chmod 777 *)",
+      "Bash(chmod * 777 *)",
+      "Bash(chmod 0777 *)",
+      "Bash(bash)",
+      "Bash(sh)",
+      "Bash(zsh)",
+      "Bash(sudo bash)",
+      "Bash(sudo sh)",
+      "Bash(bash -s *)",
+      "Bash(sh -s *)",
+      "Bash(rm * /)",
+      "Bash(rm * / *)",
+      "Bash(rm * ~)",
+      "Bash(rm * ~/)",
+      "Bash(rm * $HOME)",
+      "Bash(rm * \"$HOME\")",
+      "PowerShell(git push *--force*)",
+      "PowerShell(git push -f*)",
+      "PowerShell(git push * -f*)",
+      "PowerShell(git push * +*)",
+      "PowerShell(git reset *--hard*)",
+      "PowerShell(Invoke-Expression)",
+      "PowerShell(Remove-Item * ~)",
+      "PowerShell(Remove-Item * $HOME)",
+      "PowerShell(Remove-Item * C:/)"
     ]
   },
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "INPUT=$(cat); CMD=$(echo \"$INPUT\" | sed -n 's/.*\"command\":\\s*\"\\(.*\\)\"/\\1/p' | head -1); case \"$CMD\" in *'rm -rf /'*) echo 'BLOCKED by StoryForge: rm -rf / is dangerous' >&2; exit 2;; *'git push --force'*|*'git push -f '*) echo 'BLOCKED by StoryForge: force push requires explicit approval' >&2; exit 2;; *'git reset --hard'*) echo 'BLOCKED by StoryForge: hard reset requires explicit approval' >&2; exit 2;; *'chmod 777'*) echo 'BLOCKED by StoryForge: chmod 777 is insecure' >&2; exit 2;; *'| bash'*|*'|bash'*) echo 'BLOCKED by StoryForge: piping to bash is dangerous' >&2; exit 2;; esac; exit 0",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
-        "matcher": "startup",
         "hooks": [
           {
             "type": "command",
-            "command": "if [ -f .kanban/board.md ]; then STORIES=$(ls .kanban/stories/STORY-*.md 2>/dev/null | wc -l || echo 0); IN_PROGRESS=$(grep -l 'Status.*In Progress' .kanban/stories/STORY-*.md 2>/dev/null | wc -l || echo 0); echo \"StoryForge: Project detected. $STORIES stories total, $IN_PROGRESS in progress. Check .kanban/board.md before starting.\"; fi",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "resume",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "if [ -f .kanban/board.md ]; then echo 'StoryForge: Session resumed. Verify .kanban/board.md for current work status before continuing.'; fi",
-            "timeout": 5
+            "command": "cd \"${CLAUDE_PROJECT_DIR:-.}\" 2>/dev/null; [ -f .kanban/board.md ] || exit 0; T=0; N=0; A=; for F in .kanban/stories/STORY-[0-9]*.md; do [ -f \"$F\" ] || continue; T=$((T+1)); while IFS= read -r L || [ -n \"$L\" ]; do case \"$L\" in *\"**Status**:\"*\"|\"*) break ;; *\"**Status**:\"*[Ii]n?[Pp]rogress*) N=$((N+1)); F=${F##*/}; A=\"$A ${F%.md}\"; break ;; *\"**Status**:\"*) break ;; esac; done < \"$F\"; done; echo \"StoryForge: $T stories, $N in progress. Active:${A:- none}. Read the active Story before working.\"",
+            "timeout": 30
           }
         ]
       }
@@ -54,8 +58,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); FILE=$(echo \"$INPUT\" | grep -o '\"file_path\":\\s*\"[^\"]*\"' | head -1 | sed 's/.*\"\\([^\"]*\\)\"/\\1/'); case \"$FILE\" in *.kanban/stories/*) echo 'StoryForge: Story file modified. Remember to update .kanban/board.md if the status changed.' ;; esac; exit 0",
-            "timeout": 5
+            "if": "Edit(**/.kanban/**)",
+            "command": "I=$(cat); case \"$I\" in *.kanban?stories?*|*.kanban??stories??*|*.kanban?features?*|*.kanban??features??*) ;; *) exit 0 ;; esac; cd \"${CLAUDE_PROJECT_DIR:-.}\" 2>/dev/null || exit 0; S=.claude/storyforge/kanban.py; if [ -f \"$S\" ]; then for P in python3 python py; do \"$P\" \"$S\" hook 2>/dev/null && exit 0; done; fi; printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"StoryForge: a story or feature file changed and .kanban/board.md could not be regenerated automatically. Update board.md by hand to match.\"}}'",
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "if": "Write(**/.kanban/**)",
+            "command": "I=$(cat); case \"$I\" in *.kanban?stories?*|*.kanban??stories??*|*.kanban?features?*|*.kanban??features??*) ;; *) exit 0 ;; esac; cd \"${CLAUDE_PROJECT_DIR:-.}\" 2>/dev/null || exit 0; S=.claude/storyforge/kanban.py; if [ -f \"$S\" ]; then for P in python3 python py; do \"$P\" \"$S\" hook 2>/dev/null && exit 0; done; fi; printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"StoryForge: a story or feature file changed and .kanban/board.md could not be regenerated automatically. Update board.md by hand to match.\"}}'",
+            "timeout": 60
           }
         ]
       }
@@ -65,8 +76,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); STOP_ACTIVE=$(echo \"$INPUT\" | grep -o '\"stop_hook_active\":\\s*true' || true); if [ -n \"$STOP_ACTIVE\" ]; then exit 0; fi; if [ -f .kanban/board.md ]; then echo 'StoryForge reminder: If you made changes, consider updating .kanban/ artifacts (story status, board, changelog).'; IN_PROGRESS=$(grep -l 'Status.*In Progress' .kanban/stories/STORY-*.md 2>/dev/null | wc -l || echo 0); if [ \"$IN_PROGRESS\" = '0' ] && [ -f .kanban/sprint.md ]; then echo 'StoryForge: No stories in progress. If the sprint is complete, run /security-audit before closing.'; fi; fi; exit 0",
-            "timeout": 5
+            "command": "cd \"${CLAUDE_PROJECT_DIR:-.}\" 2>/dev/null || exit 0; [ -f .kanban/board.md ] || exit 0; C=$(git status --porcelain 2>/dev/null) || exit 0; case \"$C\" in \"\"|*.kanban/*) exit 0 ;; esac; git check-ignore -q .kanban 2>/dev/null && exit 0; printf '%s' '{\"systemMessage\":\"StoryForge: uncommitted changes, but nothing in .kanban/ was updated (story status, changelog).\"}'",
+            "timeout": 30
           }
         ]
       }
@@ -77,7 +88,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'StoryForge: Permission prompt - Claude needs your input.'",
+            "command": ": StoryForge bell; printf '%s' '{\"terminalSequence\":\"\\u0007\"}'",
             "timeout": 5
           }
         ]

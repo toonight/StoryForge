@@ -324,15 +324,50 @@ def audit_storyforge_config(project_path: Path) -> list:
                                 recommendation="Review hook commands for security. Move dangerous patterns to PreToolUse blockers.",
                             ))
 
-        # Check for missing PreToolUse hooks
-        if hooks and "PreToolUse" not in hooks:
+        # Check for hook filters that Claude Code cannot match
+        for event_name, event_hooks in hooks.items():
+            for hook_entry in event_hooks:
+                for hook in hook_entry.get("hooks", []):
+                    condition = hook.get("if")
+                    if condition is not None and not re.match(r"^\w+(\(.+\))?$", condition, re.DOTALL):
+                        findings.append(Finding(
+                            severity="HIGH",
+                            category="config",
+                            title=f"{event_name} hook filter never fires",
+                            description="The hook 'if' field takes one permission rule, such as Bash(git push *). This value is not one, so the hook does not run.",
+                            file_path=rel_path,
+                            line_content=condition,
+                            recommendation="Rewrite the filter as a permission rule, or use a permissions.deny rule instead.",
+                        ))
+
+        # Check for deny rules that Claude Code never matches
+        for rule in deny_rules:
+            if re.match(r"^(Write|NotebookEdit|MultiEdit|Glob|Grep)\((?!\*\)$).+\)$", rule):
+                hint = "File access is checked against Read(path) and Edit(path) rules only."
+            elif re.match(r"^\w+\(//\.env", rule):
+                hint = "//.env is the file at the filesystem root. Use //**/.env to cover every directory."
+            else:
+                continue
             findings.append(Finding(
                 severity="MEDIUM",
                 category="config",
-                title="No PreToolUse safety hooks configured",
-                description="Settings have hooks but no PreToolUse guards. Dangerous commands can execute without pre-validation.",
+                title="Deny rule never matches",
+                description=hint,
                 file_path=rel_path,
-                recommendation="Add PreToolUse hooks to block rm -rf /, force push, and other dangerous commands.",
+                line_content=rule,
+                recommendation="Re-run the StoryForge installer, or bootstrap with --update, to replace outdated rules.",
+            ))
+
+        # Check for missing command guardrails
+        has_bash_rules = any(rule.startswith("Bash(") for rule in deny_rules)
+        if hooks and "PreToolUse" not in hooks and not has_bash_rules:
+            findings.append(Finding(
+                severity="MEDIUM",
+                category="config",
+                title="No guardrails for destructive commands",
+                description="Settings have neither Bash deny rules nor a PreToolUse hook, so commands such as force push run unchecked.",
+                file_path=rel_path,
+                recommendation="Add Bash deny rules for force push, hard reset and other destructive commands.",
             ))
 
     return findings

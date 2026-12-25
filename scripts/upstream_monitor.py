@@ -64,6 +64,11 @@ DOC_PAGES = {
         "url": "https://code.claude.com/docs/en/settings",
         "impact_areas": ["settings.json templates", "permission rules"],
     },
+    "settings-reference": {
+        "name": "Settings Reference",
+        "url": "https://code.claude.com/docs/en/settings-reference",
+        "impact_areas": ["settings.json templates", "settings keys"],
+    },
     "cli-reference": {
         "name": "CLI Reference",
         "url": "https://code.claude.com/docs/en/cli-reference",
@@ -371,7 +376,7 @@ def generate_issue_body(result: dict) -> str:
     lines = []
     lines.append("## Upstream Documentation Changes Detected")
     lines.append("")
-    lines.append(f"The daily upstream monitor detected **{len(result['changes'])} change(s)** "
+    lines.append(f"The upstream monitor detected **{len(result['changes'])} change(s)** "
                  f"and **{len(result['new_pages'])} new page(s)** in the official Anthropic "
                  f"Claude Code documentation.")
     lines.append("")

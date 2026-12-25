@@ -1,30 +1,32 @@
 # {{PROJECT_NAME}} Kanban Board
 
-## Initiative: INIT-001 - (Define the primary initiative)
+<!-- storyforge:board:start -->
+<!-- Generated from stories/ and features/. Edit those files, not this section. -->
+
+## Stories
 
 ### Backlog
 
-(No items yet)
+(No stories)
 
 ### Ready
 
-(No items yet)
+(No stories)
 
 ### In Progress
 
-(No items yet)
+(No stories)
 
 ### Review
 
-(No items yet)
+(No stories)
 
 ### Done
 
-(No items yet)
-
----
+(No stories)
 
 ## Features
 
-| ID | Title | Initiative | Status |
-|---|---|---|---|
+(No features)
+
+<!-- storyforge:board:end -->

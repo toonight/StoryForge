@@ -3,7 +3,7 @@
 This document maps every StoryForge capability to the official Anthropic documentation
 that justifies or informs its design.
 
-Last audited: 2026-05-23
+Last audited: 2026-12-25
 
 ## Capability Classification
 
@@ -23,7 +23,7 @@ Each StoryForge capability is classified as one of:
 |---|---|---|
 | `~/.claude/CLAUDE.md` as user-level instructions | Native | CLAUDE.md docs: user instructions scope |
 | Content loaded as contextual guidance (not enforced) | Native | CLAUDE.md docs: "advisory context, not enforced policy" |
-| Merge order: user < project < managed | Native | CLAUDE.md docs: loading/merge order |
+| Load order: managed, user, project, local (files are concatenated, none overrides another) | Native | CLAUDE.md docs: load order |
 | Recommended < 200 lines for adherence | Native | CLAUDE.md docs: size limits |
 | Agile workflow rules in CLAUDE.md | Convention | StoryForge convention, not an Anthropic native feature |
 | Anti-scope-drift rules in CLAUDE.md | Convention | StoryForge convention, not an Anthropic native feature |
@@ -88,7 +88,9 @@ Each StoryForge capability is classified as one of:
 | `initialPrompt` for auto-submitted first turn | Native | Subagents docs: initialPrompt field |
 | `mcpServers` scoped to a subagent | Native | Subagents docs: mcpServers field |
 | Automatic delegation based on description | Native | Subagents docs: automatic delegation |
-| Subagents cannot spawn other subagents | Native | Subagents docs: no nested subagents |
+| Subagents can spawn subagents, three layers deep by default | Native | Subagents docs: nested subagents |
+| `omitClaudeMd` to start a subagent without CLAUDE.md files | Native | Subagents docs: omitClaudeMd field |
+| `autoCompactWindow` to lower a subagent's auto-compact window | Native | Subagents docs: autoCompactWindow field |
 | portfolio-orchestrator as primary orchestrator | Convention | StoryForge convention |
 | Specialist agents (planner, implementer, etc.) | Convention | StoryForge convention |
 | Agile enforcement in agent prompts | Convention | StoryForge convention |
@@ -105,6 +107,7 @@ Each StoryForge capability is classified as one of:
 | `user-invocable: false` for Claude-only skills | Native | Skills docs: invocation control |
 | `context: fork` for subagent execution | Native | Skills docs: context field |
 | `allowed-tools` for skill-scoped permissions | Native | Skills docs: allowed-tools field |
+| `disallowed-tools` to remove tools while a skill is active | Native | Skills docs: disallowed-tools field |
 | `model` for skill-specific model override | Native | Skills docs: model field |
 | `effort` for skill effort level | Native | Skills docs: effort field |
 | `agent` for specifying subagent type with fork | Native | Skills docs: agent field |
@@ -150,6 +153,11 @@ Each StoryForge capability is classified as one of:
 | `Elicitation` / `ElicitationResult` for MCP input | Native | Hooks docs: elicitation events |
 | `SessionEnd` hook for session termination | Native | Hooks docs: SessionEnd event |
 | `StopFailure` hook for API error handling | Native | Hooks docs: StopFailure event |
+| `PreModelSwitch` / `PostModelSwitch` for model changes | Native | Hooks docs: model switch events |
+| `PreSkillShellCommand` before a skill's injected shell command | Native | Hooks docs: PreSkillShellCommand event |
+| `DirectoryAdded` when a working directory is added | Native | Hooks docs: DirectoryAdded event |
+| `Interrupt` when a turn is interrupted | Native | Hooks docs: Interrupt event |
+| `MessageDisplay` while assistant text is displayed | Native | Hooks docs: MessageDisplay event |
 | `http` hook handler type (webhooks) | Native | Hooks docs: http handler type |
 | `prompt` hook handler type (LLM-evaluated) | Native | Hooks docs: prompt handler type |
 | `agent` hook handler type (agent-evaluated) | Native | Hooks docs: agent handler type |
@@ -172,6 +180,9 @@ Each StoryForge capability is classified as one of:
 | `permissionDecision: "defer"` for Agent SDK integration | Native | Hooks docs: PreToolUse defer decision |
 | `allowedEnvVars` for HTTP hook header interpolation | Native | Hooks docs: http handler security |
 | `terminalSequence` JSON field for OSC notifications (v2.1.141+) | Native | Hooks docs: terminalSequence field |
+| `systemMessage` JSON field shown to the user | Native | Hooks docs: JSON output |
+| `additionalContext` JSON field added to Claude's context | Native | Hooks docs: JSON output |
+| Destructive command guardrails | Enforcement | Permissions docs: Bash and PowerShell deny rules |
 | Session-start context injection | Convention | StoryForge convention using native SessionStart |
 | Agile discipline enforcement via hooks | Convention | StoryForge convention using native hooks |
 
@@ -183,6 +194,8 @@ Each StoryForge capability is classified as one of:
 | Initiative > Feature > Story > Task hierarchy | Convention | StoryForge convention |
 | Board states: Backlog, Ready, In Progress, Review, Done | Convention | StoryForge convention |
 | Story template with structured fields | Convention | StoryForge convention |
+| Board generated from story and feature files (`kanban.py`) | Convention | StoryForge convention using a native PostToolUse hook |
+| `.claude/storyforge/` directory for project tools | Convention | StoryForge convention |
 | Sprint planning artifacts | Convention | StoryForge convention |
 | Kanban dashboard CLI tool (Python) | Convention | StoryForge convention |
 | Dashboard skill (/dashboard) | Convention | StoryForge convention using native skill |
@@ -204,8 +217,8 @@ Each StoryForge capability is classified as one of:
 | Migration templates | Convention | StoryForge convention |
 | Impact classification (no impact, docs, config, etc.) | Convention | StoryForge convention |
 | Automated upstream monitoring via content hashing | Convention | StoryForge convention |
-| GitHub Action cron for daily doc checks | Convention | StoryForge convention |
-| Claude Code scheduled trigger for daily monitoring | Native | Scheduled tasks docs: cloud remote agents |
+| GitHub Action cron for monthly doc checks | Convention | StoryForge convention |
+| Claude Code scheduled trigger for monitoring | Native | Scheduled tasks docs: cloud remote agents |
 | `/loop` bundled skill for session-scoped polling | Native | Scheduled tasks docs: /loop skill |
 | `loop.md` for custom default loop prompt | Native | Scheduled tasks docs: loop.md customization |
 | Desktop scheduled tasks (local, persistent) | Native | Scheduled tasks docs: desktop scheduled tasks |
@@ -230,9 +243,9 @@ Each StoryForge capability is classified as one of:
 
 | Capability | Classification | Anthropic Source |
 |---|---|---|
-| Opus 4.7 (1M context) as session model | Native | Claude model card: Opus 4.7 release notes |
+| Session model chosen by the user or the account default | Native | Model configuration docs |
 | `model: inherit` in agent frontmatter (default) | Native | Subagents docs: model field |
-| `/fast` slash command for low-latency sessions | Native | Fast mode docs: Opus 4.6 fast variant |
+| `/fast` slash command for low-latency sessions | Native | Fast mode docs: supported on some Opus and Fable models |
 | Extended thinking budget | Native | Extended thinking docs |
-| Prompt caching (5-minute TTL) | Native | Prompt caching docs |
+| Prompt caching (five-minute or one-hour TTL) | Native | Prompt caching docs |
 | StoryForge does not pin model IDs in templates | Convention | StoryForge convention to auto-adopt new releases |

@@ -22,7 +22,7 @@ Initiative (strategic goal)
 - A deliverable capability that provides user value
 - Must belong to an Initiative
 - Example: "Global agent system with orchestrator and specialists"
-- Tracked in `.kanban/board.md`
+- Tracked in `.kanban/features/FEAT-NNN.md`
 
 ### Story
 
@@ -51,6 +51,9 @@ Backlog -> Ready -> In Progress -> Review -> Done
 | Review | Implementation complete, needs review | Code done, tests pass | Review approved |
 | Done | Fully complete | Review passed | All done criteria met |
 
+A Story's state is the `Status` field of its file. `board.md` is generated from the
+Story and Feature files and must not be edited by hand between its markers.
+
 ## Done Criteria
 
 Work cannot be marked Done unless ALL of the following are true:
@@ -60,7 +63,7 @@ Work cannot be marked Done unless ALL of the following are true:
 3. Validation was run (scripts, manual checks)
 4. Security audit run with no CRITICAL or HIGH findings (per sprint or release)
 5. Documentation was updated if needed
-6. Kanban artifacts were updated (story status, board)
+6. Kanban artifacts were updated (story status, changelog)
 7. Follow-ups and risks were captured in backlog
 8. Decision records were created for architectural choices
 
@@ -92,7 +95,7 @@ Every significant piece of work follows this sequence:
 ### 4. Artifact Update Phase
 
 - Update Story status
-- Update board.md
+- Update Feature status if it changed (board.md follows automatically)
 - Update changelog.md
 - Record decisions in decisions.md if applicable
 - Add follow-ups to backlog.md

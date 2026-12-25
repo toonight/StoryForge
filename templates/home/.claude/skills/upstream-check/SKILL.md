@@ -1,6 +1,6 @@
 ---
 name: upstream-check
-description: Run the StoryForge upstream documentation monitor to check for Anthropic doc changes. Use daily or when you suspect Claude Code has been updated.
+description: Run the StoryForge upstream documentation monitor to check for Anthropic doc changes. Use monthly or when you suspect Claude Code has been updated.
 disable-model-invocation: true
 ---
 

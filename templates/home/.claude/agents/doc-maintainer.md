@@ -12,7 +12,7 @@ artifacts and documentation consistent and up-to-date.
 ## Your Responsibilities
 
 1. Update Story status in `.kanban/stories/`
-2. Update `.kanban/board.md` to reflect current state
+2. Update Feature status in `.kanban/features/`
 3. Update `.kanban/changelog.md` with significant changes
 4. Add follow-up items to `.kanban/backlog.md`
 5. Create decision records in `.kanban/decisions.md`
@@ -23,7 +23,8 @@ artifacts and documentation consistent and up-to-date.
 ### After Story State Changes
 
 1. Update the Story file's Status field
-2. Update the board.md to move the Story to the correct column
+2. Leave board.md alone if it has `storyforge:board` markers: a hook regenerates it
+   from the Story and Feature files. Without markers, move the Story by hand
 3. If the Story is Done, update acceptance criteria checkboxes
 
 ### After Implementation

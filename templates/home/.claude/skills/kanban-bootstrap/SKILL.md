@@ -1,6 +1,6 @@
 ---
 name: kanban-bootstrap
-description: Initialize a project with StoryForge Kanban delivery structure. Creates .kanban/ directory with board, backlog, sprint, decisions, changelog, and stories directory. Use when setting up a new project for StoryForge delivery tracking.
+description: Initialize a project with StoryForge Kanban delivery structure. Creates .kanban/ with board, backlog, sprint, decisions, changelog, and the stories and features directories. Use when setting up a new project for StoryForge delivery tracking.
 argument-hint: "project-name"
 disable-model-invocation: true
 ---
@@ -11,49 +11,58 @@ Initialize a StoryForge Kanban delivery structure for the current project.
 
 ## Instructions
 
-Create the following directory structure and files in the current project:
+Requested project name: "$ARGUMENTS"
 
-### Directory: `.kanban/`
+If that name is empty, use the name of the current directory.
+
+If `.kanban/` already exists, do not overwrite anything: only create the files
+below that are missing, and report what already existed.
+
+Create the files below, replacing `{{PROJECT_NAME}}` with the project name.
+Copy everything else exactly, including the HTML comments in board.md: they mark
+the part that StoryForge generates.
 
 ### File: `.kanban/board.md`
 
 ```markdown
-# $ARGUMENTS Kanban Board
+# {{PROJECT_NAME}} Kanban Board
 
-## Initiative: INIT-001 - (Define the primary initiative)
+<!-- storyforge:board:start -->
+<!-- Generated from stories/ and features/. Edit those files, not this section. -->
+
+## Stories
 
 ### Backlog
 
-(No items yet)
+(No stories)
 
 ### Ready
 
-(No items yet)
+(No stories)
 
 ### In Progress
 
-(No items yet)
+(No stories)
 
 ### Review
 
-(No items yet)
+(No stories)
 
 ### Done
 
-(No items yet)
-
----
+(No stories)
 
 ## Features
 
-| ID | Title | Initiative | Status |
-|---|---|---|---|
+(No features)
+
+<!-- storyforge:board:end -->
 ```
 
 ### File: `.kanban/backlog.md`
 
 ```markdown
-# $ARGUMENTS Backlog
+# {{PROJECT_NAME}} Backlog
 
 ## Initiatives
 
@@ -77,7 +86,7 @@ Create the following directory structure and files in the current project:
 ### File: `.kanban/sprint.md`
 
 ```markdown
-# $ARGUMENTS Sprint
+# {{PROJECT_NAME}} Sprint
 
 ## Current Sprint: (Not yet planned)
 
@@ -86,18 +95,22 @@ Create the following directory structure and files in the current project:
 
 ### Sprint Backlog
 
-| ID | Title | Status |
-|---|---|---|
+| ID | Title |
+|---|---|
 
 ### Sprint Notes
 
 (No notes yet)
+
+## Completed Sprints
+
+(No completed sprints yet)
 ```
 
 ### File: `.kanban/decisions.md`
 
 ```markdown
-# $ARGUMENTS Decision Records
+# {{PROJECT_NAME}} Decision Records
 
 (No decisions recorded yet. Use this format:)
 
@@ -114,19 +127,87 @@ Create the following directory structure and files in the current project:
 ### File: `.kanban/changelog.md`
 
 ```markdown
-# $ARGUMENTS Delivery Changelog
+# {{PROJECT_NAME}} Delivery Changelog
 
-## (Today's date)
-
-- Initialized StoryForge Kanban structure
+(No entries yet)
 ```
 
-### Directory: `.kanban/stories/`
+### File: `.kanban/stories/STORY-TEMPLATE.md`
 
-Create this empty directory (with a `.gitkeep` file if needed).
+```markdown
+# STORY-NNN: Title
+
+- **Feature**: FEAT-NNN - Feature Name
+- **Initiative**: INIT-NNN - Initiative Name
+- **Status**: Backlog | Ready | In Progress | Review | Done
+- **Created**: YYYY-MM-DD
+- **Depends-On**: (none) | STORY-NNN, STORY-NNN
+- **GitHub**: (none) | #issue-number | PR #pr-number
+
+## Context
+
+Why this work is needed.
+
+## Acceptance Criteria
+
+- [ ] Criterion 1
+- [ ] Criterion 2
+- [ ] Criterion 3
+
+## Non-Goals
+
+- What is explicitly NOT in scope
+
+## Implementation Notes
+
+Technical approach or constraints (fill in during planning or implementation).
+
+## Validation Notes
+
+How to verify the work is correct (fill in during or after implementation).
+
+## Risks
+
+- Known risks or uncertainties
+
+## Follow-ups
+
+- Work discovered that should be done later
+```
+
+### File: `.kanban/features/FEAT-TEMPLATE.md`
+
+```markdown
+# FEAT-NNN: Title
+
+- **Initiative**: INIT-NNN - Initiative Name
+- **Status**: Backlog | Ready | In Progress | Review | Done
+- **Created**: YYYY-MM-DD
+
+## Goal
+
+What functional capability this feature delivers.
+
+## Stories
+
+- STORY-NNN: Title
+
+## Acceptance Criteria
+
+- [ ] Criterion 1
+- [ ] Criterion 2
+
+## Notes
+
+Design decisions, constraints, or context for this feature.
+```
 
 ## After Creation
 
 1. Inform the user that the Kanban structure is ready
-2. Ask them to define their first Initiative
-3. Suggest creating their first Feature and Story using the `story-write` skill
+2. If `.claude/storyforge/kanban.py` does not exist, explain that this skill only
+   creates `.kanban/`. Delivery rules, hooks, project skills and the automatic board
+   update come from `scripts/bootstrap_project.sh` (or `.ps1`) in the StoryForge
+   repository, run from this project's root. Until then, update board.md by hand.
+3. Ask them to define their first Initiative
+4. Suggest creating their first Feature and Story using the `story-write` skill

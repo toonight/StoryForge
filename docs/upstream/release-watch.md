@@ -250,3 +250,29 @@ Action: Updated verification dates to 2026-05-23 for the 14 listed pages. Source
 date bumped to 2026-05-23; one new entry added. Baseline refreshed via
 `scripts/upstream_monitor.py --update-baseline`. No template/agent/hook/skill changes
 required. No adaptation Stories created.
+
+---
+
+### 2026-12-25: 15 page changes triaged (Issue #31)
+
+No breaking change. One hook was adapted, and five outdated entries were corrected in the docs.
+
+| Page | Impact | Notes |
+|---|---|---|
+| Memory & CLAUDE.md | Docs Impact | Files are concatenated: managed, user, project, local. The source map described an override order |
+| Subagents | Docs Impact | Subagents can now spawn subagents (three layers by default). New fields: `omitClaudeMd`, `autoCompactWindow`, `experimental` |
+| Hooks | Hook Impact | `SessionStart` has a new `fork` source that our matcher missed; matcher removed. New events: `PreModelSwitch`, `PostModelSwitch`, `PreSkillShellCommand`, `DirectoryAdded`, `Interrupt`, `MessageDisplay` |
+| Skills | Docs Impact | New fields: `disallowed-tools`, `background`, `metadata`, `license`, `compatibility` |
+| Settings | Docs Impact | The list of keys moved to the Settings Reference page, which is now monitored too |
+| CLI Reference | No Impact | `--remote` and `--advisor` are deprecated; StoryForge uses neither |
+| Permission Modes | No Impact | Same six modes; `manual` is an alias for `default` |
+| Permissions | No Impact | Confirms that `Write(path)` rules never match; templates already use `Edit(path)` |
+| Common Workflows | No Impact | Guidance only |
+| Best Practices | No Impact | Still recommends a short CLAUDE.md |
+| Headless Mode | No Impact | `--bare` is announced as the future default for `-p`; StoryForge scripts do not call `claude -p` |
+| GitHub Actions | No Impact | StoryForge ships no `claude-code-action` workflow |
+| Agent Teams | No Impact | Still experimental and off by default; not adopted |
+| MCP | No Impact | SSE transport still deprecated; StoryForge configures no server |
+| Scheduled Tasks | No Impact | `/loop`, `loop.md`, Desktop and cloud tasks still match the source map |
+
+Action: template hook, source map, architecture and doc index updated; baseline refreshed (16 pages).

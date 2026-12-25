@@ -1,5 +1,46 @@
 # Changelog
 
+## [Unreleased]
+
+### Security: guardrail gaps fixed
+If you installed an earlier version, re-run the installer and `bootstrap_project.sh --update`.
+- `Read(//.env)` only matched `/.env` at the filesystem root, so `.env` files stayed readable. Now `//**/.env`
+- The project's PreToolUse hooks used `if` values that are not permission rules, so they never ran
+- The global PreToolUse hook missed `git push -f` and `git push origin main --force`, and blocked
+  harmless commands such as `rm -rf /tmp/build`
+- `Write(path)` rules are never matched by Claude Code. Removed; `Edit(path)` covers writes
+- All guardrails are now permission deny rules, for both Bash and PowerShell
+- `/security-audit` reports deny rules and hook filters that never match
+
+### Kanban
+- Story files are the single source of truth; `board.md` is generated from them (`kanban.py sync`, run by a hook)
+- `kanban.py check` reports inconsistencies; `sync --adopt` converts a hand-written board and keeps the original
+- The dashboard and web UI share one parser and always show the same state
+- Fixed: the story template counted as a story in progress; table rows with an empty cell were dropped;
+  values containing a colon were truncated; the web UI never showed sprint, backlog or initiatives
+- The web UI no longer kills the program using its port, and story titles can no longer inject scripts
+- Bootstrap installs the scripts that the project skills call, in `.claude/storyforge/`
+- `/kanban-bootstrap` creates the same files as the bootstrap scripts
+- `/story-write` writes all template fields and no longer reuses an ID when numbers have gaps
+- Claude can invoke `story-write`, `sprint-groom`, `dashboard` and `doc-update` itself
+
+### Hooks
+- `Stop`, `PostToolUse` and `Notification` now use output that Claude Code delivers; it was discarded before
+- `Stop` only speaks up when files changed and `.kanban/` did not
+- `PostToolUse` no longer starts a process for edits outside `.kanban/`
+- `SessionStart` also runs for forked sessions
+
+### Installation
+- The installer merges `settings.json` instead of leaving a side file, and no longer appends the
+  `CLAUDE.md` block again on each run
+- Bootstrap merges hooks into an existing `settings.json`; `--update` refreshes skills and rules with a backup
+- PowerShell bootstrap writes UTF-8, so accented project names are no longer corrupted
+
+### Project
+- Tests run in CI on Linux and Windows, and execute the hooks and scripts instead of searching for strings
+- The upstream monitor re-enables itself, since GitHub disables schedules in inactive repositories
+- Upstream triage for issue #31 (15 pages); the Settings Reference page is now monitored
+
 ## [1.2.1] - 2026-04-04
 
 ### Upstream Adaptation (Issue #8)

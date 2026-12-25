@@ -11,8 +11,8 @@ tests, and documentation.
 
 ## Stories
 
-- STORY-001: Create Initial Application Structure (In Progress)
-- STORY-002: Add Input Validation (Backlog)
+- STORY-001: Create Initial Application Structure
+- STORY-002: Add Input Validation
 
 ## Acceptance Criteria
 

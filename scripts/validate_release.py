@@ -22,6 +22,8 @@ import re
 import sys
 from pathlib import Path
 
+from security_audit import audit_storyforge_config
+
 root = Path(__file__).parent.parent
 errors = []
 warnings = []
@@ -142,10 +144,11 @@ valid_hook_events = {
 }
 valid_hook_types = {"command", "http", "prompt", "agent"}
 
-for sp in [
+settings_files = [
     root / "templates" / "home" / ".claude" / "settings.json",
     root / "templates" / "project" / ".claude" / "settings.json",
-]:
+]
+for sp in settings_files:
     rel = str(sp.relative_to(root))
     try:
         data = json.loads(sp.read_text(encoding="utf-8"))
@@ -166,6 +169,11 @@ for sp in [
                     if htype not in valid_hook_types:
                         err(f"{rel}: hook type '{htype}' invalid in {event}")
 
+for finding in audit_storyforge_config(root):
+    err(f"{finding.file_path}: {finding.title} ({finding.line_content or finding.description})")
+
+for sp in settings_files:
+    rel = str(sp.relative_to(root))
     ok(rel)
 
 # --- RULES ---

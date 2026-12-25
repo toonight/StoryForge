@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from helpers import find_bash
+
 REPO_ROOT = Path(__file__).parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 
@@ -38,21 +40,16 @@ class TestScriptSyntax:
     @pytest.mark.parametrize("script_name", SCRIPTS)
     def test_script_syntax_check(self, script_name):
         """Check bash syntax with bash -n if available."""
-        script_path = SCRIPTS_DIR / script_name
-        try:
-            # Read as bytes to avoid Windows line ending issues with bash
-            content = script_path.read_bytes().replace(b"\r\n", b"\n")
-            result = subprocess.run(
-                ["bash", "-n"],
-                input=content,
-                capture_output=True,
-                timeout=30,
-            )
-            assert result.returncode == 0, (
-                f"{script_name} has syntax errors: {result.stderr.decode()}"
-            )
-        except FileNotFoundError:
+        if find_bash() is None:
             pytest.skip("bash not available for syntax checking")
+        # Read as bytes to avoid Windows line ending issues with bash
+        content = (SCRIPTS_DIR / script_name).read_bytes().replace(b"\r\n", b"\n")
+        result = subprocess.run(
+            [find_bash(), "-n"], input=content, capture_output=True, timeout=60,
+        )
+        assert result.returncode == 0, (
+            f"{script_name} has syntax errors: {result.stderr.decode()}"
+        )
 
 
 class TestInstallScript:

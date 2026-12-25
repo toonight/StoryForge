@@ -1,7 +1,6 @@
 ---
 name: doc-update
 description: Update StoryForge delivery artifacts after work is completed. Updates story status, board, changelog, and captures follow-ups. Use after completing implementation work.
-disable-model-invocation: true
 paths:
   - ".kanban/stories/*.md"
 ---
@@ -26,9 +25,10 @@ Update StoryForge delivery artifacts after work is completed.
    - Add validation notes if tests were run
    - Add follow-ups if discovered
 
-3. Update `.kanban/board.md`:
-   - Move the Story to the correct column
-   - Update any Feature statuses if all Stories are Done
+3. Update the Feature file in `.kanban/features/` if its Status changed
+   (for example, all its Stories are Done). Do not edit `.kanban/board.md`: the
+   PostToolUse hook regenerates it from the Story and Feature files. If it is out
+   of date, run `python .claude/storyforge/kanban.py sync`.
 
 4. Update `.kanban/changelog.md`:
    - Add today's date header if not present

@@ -10,7 +10,7 @@ What functional capability this feature delivers.
 
 ## Stories
 
-- STORY-NNN: Title (Status)
+- STORY-NNN: Title
 
 ## Acceptance Criteria
 

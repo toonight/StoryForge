@@ -6,278 +6,39 @@ Serves an interactive Kanban board as a local web application.
 Parses .kanban/ markdown files and renders a modern board view.
 
 Usage:
-    python scripts/kanban_webui.py [project_path] [--port PORT]
+    python kanban_webui.py [project_path] [--port PORT] [--no-browser]
 
 Requires: Python 3.8+ (stdlib only, no pip dependencies)
 """
 
+from __future__ import annotations
+
+import argparse
+import hashlib
 import http.server
 import json
 import os
-import re
-import signal
-import socket
 import sys
+import urllib.request
 import webbrowser
 from pathlib import Path
-from typing import Optional
+
+sys.dont_write_bytecode = True  # no __pycache__ in the projects this is installed in
+
+from kanban import (  # noqa: F401 (the parsers are part of this module's interface)
+    load_board as parse_board,
+    load_feature as parse_feature_file,
+    load_story as parse_story_file,
+    missing_features as find_missing_feature_files,
+    missing_stories as find_missing_story_files,
+)
 
 
 # --- Configuration ---
 
 DEFAULT_PORT = 8742
-SCRIPT_DIR = Path(__file__).parent
-REPO_ROOT = SCRIPT_DIR.parent
-
-
-# --- Markdown Parsing ---
-
-def parse_story_file(path: Path) -> dict:
-    """Parse a STORY-NNN.md file into a structured dict."""
-    content = path.read_text(encoding="utf-8")
-    story = {
-        "id": path.stem,
-        "file": path.name,
-        "title": "",
-        "feature": "",
-        "initiative": "",
-        "status": "Backlog",
-        "created": "",
-        "criteria": [],
-        "criteria_done": 0,
-        "criteria_total": 0,
-        "context": "",
-        "risks": [],
-    }
-
-    # Parse title from H1
-    m = re.search(r"^#\s+(?:STORY-\d+:\s*)?(.+)", content, re.MULTILINE)
-    if m:
-        story["title"] = m.group(1).strip()
-
-    # Parse metadata fields
-    for key, field in [
-        ("Feature", "feature"),
-        ("Initiative", "initiative"),
-        ("Status", "status"),
-        ("Created", "created"),
-    ]:
-        m = re.search(rf"\*\*{key}\*\*:\s*(.+)", content)
-        if m:
-            story[field] = m.group(1).strip()
-
-    # Parse acceptance criteria
-    criteria = re.findall(r"- \[([ xX])\] (.+)", content)
-    story["criteria_total"] = len(criteria)
-    story["criteria_done"] = sum(1 for c in criteria if c[0].lower() == "x")
-    story["criteria"] = [
-        {"text": c[1], "done": c[0].lower() == "x"} for c in criteria
-    ]
-
-    return story
-
-
-def find_board_story_refs(kanban_dir: Path) -> set:
-    """Find all STORY-NNN references in board.md."""
-    board_file = kanban_dir / "board.md"
-    if not board_file.is_file():
-        return set()
-    content = board_file.read_text(encoding="utf-8")
-    return set(re.findall(r"STORY-\d+", content))
-
-
-def find_missing_story_files(kanban_dir: Path) -> list:
-    """Return STORY-NNN IDs referenced in board.md but missing files."""
-    refs = find_board_story_refs(kanban_dir)
-    stories_dir = kanban_dir / "stories"
-    missing = []
-    for ref in sorted(refs):
-        story_file = stories_dir / f"{ref}.md"
-        if not story_file.is_file():
-            missing.append(ref)
-    return missing
-
-
-def parse_feature_file(path: Path) -> dict:
-    """Parse a FEAT-NNN.md file into a structured dict."""
-    content = path.read_text(encoding="utf-8")
-    feature = {
-        "id": path.stem,
-        "file": path.name,
-        "title": "",
-        "initiative": "",
-        "status": "Backlog",
-        "created": "",
-        "goal": "",
-        "story_refs": [],
-    }
-
-    # Parse title from H1
-    m = re.search(r"^#\s+(?:FEAT-\d+:\s*)?(.+)", content, re.MULTILINE)
-    if m:
-        feature["title"] = m.group(1).strip()
-
-    # Parse metadata fields
-    for key, field in [
-        ("Initiative", "initiative"),
-        ("Status", "status"),
-        ("Created", "created"),
-    ]:
-        m = re.search(rf"\*\*{key}\*\*:\s*(.+)", content)
-        if m:
-            feature[field] = m.group(1).strip()
-
-    # Parse goal section
-    goal_match = re.search(
-        r"## Goal\s*\n(.*?)(?=\n## |\Z)", content, re.DOTALL
-    )
-    if goal_match:
-        feature["goal"] = goal_match.group(1).strip()
-
-    # Parse story references from Stories section
-    stories_match = re.search(
-        r"## Stories\s*\n(.*?)(?=\n## |\Z)", content, re.DOTALL
-    )
-    if stories_match:
-        feature["story_refs"] = re.findall(
-            r"(STORY-\d+)", stories_match.group(1)
-        )
-
-    return feature
-
-
-def find_board_feature_refs(kanban_dir: Path) -> set:
-    """Find all FEAT-NNN references in board.md."""
-    board_file = kanban_dir / "board.md"
-    if not board_file.is_file():
-        return set()
-    content = board_file.read_text(encoding="utf-8")
-    return set(re.findall(r"FEAT-\d+", content))
-
-
-def find_missing_feature_files(kanban_dir: Path) -> list:
-    """Return FEAT-NNN IDs referenced in board.md but missing files."""
-    refs = find_board_feature_refs(kanban_dir)
-    features_dir = kanban_dir / "features"
-    missing = []
-    for ref in sorted(refs):
-        feat_file = features_dir / f"{ref}.md"
-        if not feat_file.is_file():
-            missing.append(ref)
-    return missing
-
-
-def parse_board(kanban_dir: Path) -> dict:
-    """Parse the full Kanban board from .kanban/ directory."""
-    board = {
-        "stories": [],
-        "features": [],
-        "feature_files": [],
-        "initiatives": [],
-        "sprint": None,
-        "backlog_items": [],
-        "missing_stories": [],
-        "missing_features": [],
-    }
-
-    # Parse stories
-    stories_dir = kanban_dir / "stories"
-    if stories_dir.is_dir():
-        for f in sorted(stories_dir.glob("STORY-[0-9]*.md")):
-            board["stories"].append(parse_story_file(f))
-
-    # Parse board.md for features and initiatives
-    board_file = kanban_dir / "board.md"
-    if board_file.is_file():
-        content = board_file.read_text(encoding="utf-8")
-
-        # Split content by sections to avoid cross-matching
-        feat_section = re.search(
-            r"## Features\s*\n(.*?)(?=\n## |\Z)", content, re.DOTALL
-        )
-        init_section = re.search(
-            r"## Initiatives\s*\n(.*?)(?=\n## |\Z)", content, re.DOTALL
-        )
-
-        if feat_section:
-            for m in re.finditer(
-                r"\|\s*(FEAT-\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|",
-                feat_section.group(1),
-            ):
-                board["features"].append({
-                    "id": m.group(1),
-                    "title": m.group(2).strip(),
-                    "initiative": m.group(3).strip(),
-                    "status": m.group(4).strip(),
-                })
-
-        if init_section:
-            for m in re.finditer(
-                r"\|\s*(INIT-\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|",
-                init_section.group(1),
-            ):
-                board["initiatives"].append({
-                    "id": m.group(1),
-                    "title": m.group(2).strip(),
-                    "status": m.group(3).strip(),
-                })
-
-    # Parse sprint.md
-    sprint_file = kanban_dir / "sprint.md"
-    if sprint_file.is_file():
-        content = sprint_file.read_text(encoding="utf-8")
-        if "No active sprint" not in content:
-            m = re.search(r"### (Sprint \d+.*?)$", content, re.MULTILINE)
-            if m:
-                board["sprint"] = m.group(1)
-
-    # Parse feature files
-    features_dir = kanban_dir / "features"
-    if features_dir.is_dir():
-        for f in sorted(features_dir.glob("FEAT-[0-9]*.md")):
-            board["feature_files"].append(parse_feature_file(f))
-
-    # Merge feature files with board.md features
-    file_ids = {f["id"] for f in board["feature_files"]}
-    for ff in board["feature_files"]:
-        # If feature from file not already in board features, add it
-        if not any(bf["id"] == ff["id"] for bf in board["features"]):
-            board["features"].append({
-                "id": ff["id"],
-                "title": ff["title"],
-                "initiative": ff["initiative"],
-                "status": ff["status"],
-            })
-
-    # Detect missing story and feature files
-    board["missing_stories"] = find_missing_story_files(kanban_dir)
-    board["missing_features"] = find_missing_feature_files(kanban_dir)
-
-    # Parse backlog.md future items
-    backlog_file = kanban_dir / "backlog.md"
-    if backlog_file.is_file():
-        content = backlog_file.read_text(encoding="utf-8")
-        in_future = False
-        current_item = None
-        for line in content.splitlines():
-            if "Future Work" in line:
-                in_future = True
-                continue
-            if in_future:
-                if line.startswith("### "):
-                    current_item = line[4:].strip()
-                    board["backlog_items"].append({
-                        "title": current_item,
-                        "details": [],
-                    })
-                elif line.startswith("- ") and board["backlog_items"]:
-                    board["backlog_items"][-1]["details"].append(
-                        line[2:].strip()
-                    )
-                elif line.startswith("---"):
-                    break
-
-    return board
+PORT_ATTEMPTS = 20
+PROJECT_HEADER = "X-StoryForge-Project"
 
 
 # --- HTML Template ---
@@ -882,7 +643,7 @@ function renderFeatures() {
     }
     html += '<div class="feature-grid">';
     init.features.forEach(f => {
-      const statusCls = f.status.toLowerCase().replace(/\s+/g, '');
+      const statusCls = f.status.toLowerCase().replace(/[^a-z]/g, '');
       const stories = DATA.stories.filter(s => s.feature.includes(f.id));
       const doneStories = stories.filter(s => s.status.toLowerCase() === 'done').length;
       const ff = fileById[f.id];
@@ -936,23 +697,7 @@ function renderBacklog() {
 // --- Warning Banner ---
 function renderWarnings() {
   const banner = document.getElementById('warning-banner');
-  const msgs = [];
-
-  if (DATA.missing_stories && DATA.missing_stories.length > 0) {
-    msgs.push(
-      '<strong>Missing story files:</strong> ' +
-      DATA.missing_stories.map(id => esc(id) + '.md').join(', ') +
-      ' referenced in board.md but no file in stories/'
-    );
-  }
-
-  if (DATA.missing_features && DATA.missing_features.length > 0) {
-    msgs.push(
-      '<strong>Missing feature files:</strong> ' +
-      DATA.missing_features.map(id => esc(id) + '.md').join(', ') +
-      ' referenced in board.md but no file in features/'
-    );
-  }
+  const msgs = (DATA.warnings || []).map(esc);
 
   if (msgs.length > 0) {
     banner.innerHTML = msgs.join('<br>');
@@ -1065,159 +810,122 @@ renderWarnings();
 
 # --- Server ---
 
+def _project_key(kanban_dir: Path) -> str:
+    """Identify a project without exposing its path."""
+    return hashlib.sha256(str(kanban_dir.resolve()).encode("utf-8")).hexdigest()
+
+
+def _embed_json(data: dict) -> str:
+    """Serialize for a <script> block: no '<' means no tag can close it."""
+    return json.dumps(data).replace("<", "\\u003c")
+
+
+class KanbanServer(http.server.ThreadingHTTPServer):
+    """Serves one project's board on localhost."""
+
+    # On Windows, SO_REUSEADDR would let two servers share one port
+    allow_reuse_address = os.name != "nt"
+
+    def __init__(self, kanban_dir: Path, port: int):
+        self.kanban_dir = kanban_dir
+        self.project_key = _project_key(kanban_dir)
+        super().__init__(("127.0.0.1", port), KanbanHandler)
+
+
 class KanbanHandler(http.server.BaseHTTPRequestHandler):
-    """HTTP handler that serves the Kanban board with live reload."""
+    """HTTP handler that re-parses .kanban/ on every request for live updates."""
 
-    kanban_dir: Optional[Path] = None
-
-    def _get_board_data(self) -> dict:
-        """Re-parse .kanban/ on every request for live updates."""
-        if self.kanban_dir and self.kanban_dir.is_dir():
-            return parse_board(self.kanban_dir)
-        return {}
+    server: KanbanServer
 
     def do_GET(self):
-        if self.path == "/" or self.path == "/index.html":
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.end_headers()
-            board_data = self._get_board_data()
-            html = HTML_TEMPLATE.replace(
-                "__BOARD_DATA__", json.dumps(board_data)
-            )
-            self.wfile.write(html.encode("utf-8"))
+        if self.path in ("/", "/index.html"):
+            page = HTML_TEMPLATE.replace("__BOARD_DATA__", _embed_json(parse_board(self.server.kanban_dir)))
+            self._reply("text/html; charset=utf-8", page)
         elif self.path == "/api/board":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-cache")
-            self.end_headers()
-            board_data = self._get_board_data()
-            self.wfile.write(
-                json.dumps(board_data, indent=2).encode("utf-8")
-            )
+            self._reply("application/json", json.dumps(parse_board(self.server.kanban_dir), indent=2))
         else:
             self.send_response(404)
             self.end_headers()
 
+    def _reply(self, content_type: str, body: str) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header(PROJECT_HEADER, self.server.project_key)
+        self.end_headers()
+        self.wfile.write(body.encode("utf-8"))
+
     def log_message(self, format, *args):
         """Suppress default logging."""
-        pass
 
 
-def _is_port_in_use(port: int) -> bool:
-    """Check if a TCP port is already in use on localhost."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        try:
-            s.bind(("127.0.0.1", port))
-            return False
-        except OSError:
-            return True
-
-
-def _kill_process_on_port(port: int) -> None:
-    """Kill the process occupying a given port. Works on Windows and Unix."""
-    import subprocess
-
+def _is_same_project(url: str, kanban_dir: Path) -> bool:
+    """Check whether the server at url already shows this project."""
     try:
-        if sys.platform == "win32":
-            # netstat to find PID, then taskkill
-            result = subprocess.run(
-                ["netstat", "-ano"],
-                capture_output=True, text=True, timeout=5,
-            )
-            for line in result.stdout.splitlines():
-                if f"127.0.0.1:{port}" in line and "LISTENING" in line:
-                    parts = line.split()
-                    pid = parts[-1]
-                    if pid.isdigit() and int(pid) != os.getpid():
-                        subprocess.run(
-                            ["taskkill", "/F", "/PID", pid],
-                            capture_output=True, timeout=5,
-                        )
-                        print(f"  Killed previous process (PID {pid}).")
-                        return
-        else:
-            # lsof to find PID, then kill
-            result = subprocess.run(
-                ["lsof", "-ti", f"tcp:{port}", "-s", "tcp:listen"],
-                capture_output=True, text=True, timeout=5,
-            )
-            for pid_str in result.stdout.strip().splitlines():
-                pid = int(pid_str)
-                if pid != os.getpid():
-                    os.kill(pid, signal.SIGTERM)
-                    print(f"  Killed previous process (PID {pid}).")
-                    return
-    except (subprocess.SubprocessError, ValueError, OSError):
-        pass  # Fall through to the bind attempt which will give a clear error
+        with urllib.request.urlopen(url + "/api/board", timeout=2) as response:
+            return response.headers.get(PROJECT_HEADER) == _project_key(kanban_dir)
+    except Exception:  # whatever answers on that port may not speak HTTP
+        return False
+
+
+def open_server(kanban_dir: Path, port: int, explicit: bool) -> tuple[KanbanServer | None, str]:
+    """Return (server, url). The server is None if this project is already being served.
+
+    A port used by another program is never taken over: the next free port is
+    used, or OSError is raised if the port was requested explicitly.
+    """
+    last = port if explicit else port + PORT_ATTEMPTS
+    while True:
+        url = f"http://127.0.0.1:{port}"
+        try:
+            server = KanbanServer(kanban_dir, port)
+            return server, f"http://127.0.0.1:{server.server_port}"
+        except OSError:
+            if _is_same_project(url, kanban_dir):
+                return None, url
+            if port >= last:
+                raise
+            port += 1
 
 
 def main():
-    if sys.platform == "win32":
-        try:
-            sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
-        except (AttributeError, TypeError):
-            pass
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    args = sys.argv[1:]
-    port = DEFAULT_PORT
-    project_path = None
+    parser = argparse.ArgumentParser(description="Serve the Kanban board as a local web page.")
+    parser.add_argument("project", nargs="?", type=Path, default=Path.cwd())
+    parser.add_argument("--port", type=int, help=f"default: {DEFAULT_PORT}, or the next free port")
+    parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
+    args = parser.parse_args()
 
-    i = 0
-    while i < len(args):
-        if args[i] == "--port" and i + 1 < len(args):
-            port = int(args[i + 1])
-            i += 2
-        elif not args[i].startswith("--"):
-            project_path = Path(args[i])
-            i += 1
-        else:
-            i += 1
-
-    if project_path is None:
-        project_path = Path.cwd()
-
-    kanban_dir = project_path / ".kanban"
+    kanban_dir = args.project / ".kanban"
     if not kanban_dir.is_dir():
-        print(f"Error: No .kanban/ directory found in {project_path}")
+        print(f"Error: No .kanban/ directory found in {args.project}")
         print("Run this from a StoryForge-managed project root.")
         sys.exit(1)
 
-    print(f"Parsing .kanban/ in {project_path}...")
-    board_data = parse_board(kanban_dir)
-
-    stories_count = len(board_data["stories"])
-    features_count = len(board_data["features"])
-    done_count = sum(
-        1 for s in board_data["stories"] if s["status"].lower() == "done"
-    )
-    print(f"  {stories_count} stories, {features_count} features, {done_count} done")
-
-    KanbanHandler.kanban_dir = kanban_dir
-
-    url = f"http://127.0.0.1:{port}"
-
-    # Check if port is already in use and kill the previous instance
-    if _is_port_in_use(port):
-        print(f"  Port {port} is already in use. Stopping previous instance...")
-        _kill_process_on_port(port)
-
     try:
-        server = http.server.HTTPServer(("127.0.0.1", port), KanbanHandler)
+        server, url = open_server(kanban_dir, args.port or DEFAULT_PORT, explicit=args.port is not None)
     except OSError as e:
-        print(f"Error: Could not bind to port {port}: {e}")
-        print("Try --port <other_port> or stop the existing process manually.")
+        print(f"Error: Could not use port {args.port or DEFAULT_PORT}: {e}")
+        print("Another program is using it. Try --port <other_port>.")
         sys.exit(1)
 
-    print(f"\nKanban board available at: {url}")
-    print("Press Ctrl+C to stop.\n")
-
-    webbrowser.open(url)
+    if server is None:
+        print(f"This board is already open at: {url}")
+    else:
+        print(f"Kanban board available at: {url}")
+        print("Press Ctrl+C to stop.")
+    if not args.no_browser:
+        webbrowser.open(url)
+    if server is None:
+        return
 
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nServer stopped.")
+    finally:
         server.server_close()
 
 

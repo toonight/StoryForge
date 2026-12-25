@@ -8,7 +8,7 @@ StoryForge is a structured execution framework for Claude Code.
 
 **Core Framework**
 - [x] Global CLAUDE.md operating system for ~/.claude/
-- [x] User-level settings.json with hooks and safe permissions
+- [x] User-level settings.json with permission deny rules
 - [x] Project templates (.claude/ + .kanban/)
 - [x] Story template with dependencies and GitHub fields
 - [x] Install script (Bash + PowerShell)
@@ -21,7 +21,7 @@ StoryForge is a structured execution framework for Claude Code.
 - [x] reviewer (quality review with severity classification)
 - [x] doc-maintainer (artifact updates)
 - [x] upstream-watch (manual doc check)
-- [x] upstream-monitor (automated daily monitoring)
+- [x] upstream-monitor (automated scheduled monitoring)
 - [x] security-auditor (post-sprint security review)
 
 **Skills (9)**
@@ -34,13 +34,17 @@ StoryForge is a structured execution framework for Claude Code.
 - [x] Feature display in webui: goal, story grouping, progress bars
 - [x] Validation scripts fixed for v2 skill architecture
 
+**Kanban Reliability (unreleased)**
+- [x] Story files as single source of truth, generated board
+- [x] Consistency checks shared by dashboard, web UI and hook
+
 **Tooling**
 - [x] Kanban dashboard (Python, terminal, colored output)
 - [x] Kanban web UI (live reload, dark theme, feature/story views)
 - [x] Upstream monitor (content hashing, GitHub Action cron, cloud trigger)
 - [x] Security audit scanner (static analysis, secret detection)
 - [x] Velocity tracking and dependency detection in dashboard
-- [x] 289 tests
+- [x] Test suite in CI (Linux and Windows)
 
 **Documentation**
 - [x] Architecture, operating model, source of truth policy

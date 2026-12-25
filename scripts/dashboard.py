@@ -6,17 +6,32 @@ A cross-platform CLI tool that parses .kanban/ artifacts and displays
 a formatted dashboard in the terminal.
 
 Usage:
-    python scripts/dashboard.py [path-to-project]
+    python dashboard.py [path-to-project]
 
 If no path is given, uses the current directory.
 
 Requires: Python 3.8+ (stdlib only, no pip dependencies)
 """
 
+from __future__ import annotations
+
 import os
-import re
 import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # no __pycache__ in the projects this is installed in
+
+from kanban import (
+    STATUSES,
+    completed_sprints,
+    count_checkboxes,  # noqa: F401 (part of this module's interface)
+    current_sprint,
+    extract_section,  # noqa: F401
+    load_board,
+    normalize_status,
+    parse_table_rows,  # noqa: F401
+    read_text,
+)
 
 
 # --- Terminal colors (graceful fallback) ---
@@ -75,82 +90,6 @@ def _detect_color_support() -> bool:
     return hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
 
 
-# --- Markdown Parsing ---
-
-def parse_table_rows(text: str) -> list[dict[str, str]]:
-    """Parse markdown table rows into list of dicts."""
-    lines = text.strip().splitlines()
-    if len(lines) < 2:
-        return []
-
-    # Find header line and separator
-    header_line = None
-    data_start = 0
-    for i, line in enumerate(lines):
-        stripped = line.strip()
-        if stripped.startswith("|") and "---" not in stripped:
-            if header_line is None:
-                header_line = stripped
-                continue
-            elif "|---" in lines[i - 1] if i > 0 else False:
-                # Previous line was separator, this is data
-                data_start = i
-                break
-        elif "---" in stripped and "|" in stripped:
-            data_start = i + 1
-            continue
-
-    if header_line is None:
-        return []
-
-    headers = [h.strip() for h in header_line.split("|") if h.strip()]
-
-    rows = []
-    for line in lines[data_start:]:
-        stripped = line.strip()
-        if not stripped or not stripped.startswith("|"):
-            continue
-        if "---" in stripped:
-            continue
-        cells = [c.strip() for c in stripped.split("|") if c.strip()]
-        if len(cells) >= len(headers):
-            row = {}
-            for j, header in enumerate(headers):
-                row[header] = cells[j] if j < len(cells) else ""
-            rows.append(row)
-
-    return rows
-
-
-def extract_section(text: str, heading: str) -> str:
-    """Extract content under a markdown heading (### level)."""
-    pattern = rf"^###?\s+{re.escape(heading)}\s*$"
-    lines = text.splitlines()
-    start = None
-    for i, line in enumerate(lines):
-        if re.match(pattern, line, re.IGNORECASE):
-            start = i + 1
-            break
-
-    if start is None:
-        return ""
-
-    end = len(lines)
-    for i in range(start, len(lines)):
-        if lines[i].startswith("##"):
-            end = i
-            break
-
-    return "\n".join(lines[start:end]).strip()
-
-
-def count_checkboxes(text: str) -> tuple[int, int]:
-    """Count checked and total checkboxes in text. Returns (checked, total)."""
-    checked = len(re.findall(r"- \[x\]", text, re.IGNORECASE))
-    unchecked = len(re.findall(r"- \[ \]", text))
-    return checked, checked + unchecked
-
-
 # --- Data Loading ---
 
 class KanbanData:
@@ -159,68 +98,28 @@ class KanbanData:
     def __init__(self, project_dir: Path):
         self.project_dir = project_dir
         self.kanban_dir = project_dir / ".kanban"
-        self.board_text = ""
-        self.backlog_text = ""
-        self.sprint_text = ""
         self.stories: dict[str, dict] = {}
         self.features: list[dict] = []
         self.board_sections: dict[str, list[dict]] = {}
+        self.sprint: dict | None = None
+        self.completed_sprints: list[dict] = []
+        self.warnings: list[str] = []
 
     def load(self) -> bool:
         """Load all kanban files. Returns False if .kanban/ doesn't exist."""
         if not self.kanban_dir.is_dir():
             return False
-
-        board_path = self.kanban_dir / "board.md"
-        if board_path.is_file():
-            self.board_text = board_path.read_text(encoding="utf-8")
-            self._parse_board()
-
-        backlog_path = self.kanban_dir / "backlog.md"
-        if backlog_path.is_file():
-            self.backlog_text = backlog_path.read_text(encoding="utf-8")
-
-        sprint_path = self.kanban_dir / "sprint.md"
-        if sprint_path.is_file():
-            self.sprint_text = sprint_path.read_text(encoding="utf-8")
-
-        self._load_stories()
-        self._load_feature_files()
-        self._parse_velocity()
+        board = load_board(self.kanban_dir)
+        sprint_text = read_text(self.kanban_dir / "sprint.md")
+        self.stories = {s["id"]: s for s in board["stories"]}
+        self.features = board["features"]
+        self.board_sections = {
+            status: [s for s in board["stories"] if s["status"] == status] for status in STATUSES
+        }
+        self.sprint = current_sprint(sprint_text)
+        self.completed_sprints = completed_sprints(sprint_text)
+        self.warnings = board["warnings"]
         return True
-
-    def _parse_velocity(self):
-        """Parse sprint history to compute velocity metrics."""
-        self.completed_sprints = []
-        if not self.sprint_text:
-            return
-
-        # Parse completed sprints section
-        in_completed = False
-        current_sprint = None
-
-        for line in self.sprint_text.splitlines():
-            if line.strip().startswith("## Completed Sprints") or line.strip().startswith("### Sprint") and "(" in line:
-                in_completed = True
-
-            if in_completed and (line.startswith("### ") or line.startswith("## ")) and "Sprint" in line:
-                # Extract sprint name and date range from parentheses
-                sprint_name = line.lstrip("#").strip()
-                current_sprint = {"name": sprint_name, "done": 0, "total": 0}
-
-            if in_completed and current_sprint and line.strip().startswith("Result:"):
-                # Parse "Result: 8/8 stories completed"
-                m = re.search(r"(\d+)/(\d+)", line)
-                if m:
-                    current_sprint["done"] = int(m.group(1))
-                    current_sprint["total"] = int(m.group(2))
-                    self.completed_sprints.append(current_sprint)
-                    current_sprint = None
-
-            # Also parse table rows in completed sprints for Done counts
-            if in_completed and current_sprint and line.strip().startswith("|") and "Done" in line:
-                current_sprint["done"] += 1
-                current_sprint["total"] += 1
 
     def get_blocked_stories(self) -> list:
         """Find stories blocked by incomplete dependencies."""
@@ -228,108 +127,11 @@ class KanbanData:
         for story_id, story in self.stories.items():
             if story["status"] in ("Done", "Backlog"):
                 continue
-            for dep_id in story.get("depends_on", []):
+            for dep_id in story["depends_on"]:
                 dep = self.stories.get(dep_id)
                 if dep and dep["status"] != "Done":
                     blocked.append((story_id, dep_id, dep["status"]))
         return blocked
-
-    def _load_feature_files(self):
-        """Load feature files from .kanban/features/ and merge with board features."""
-        features_dir = self.kanban_dir / "features"
-        if not features_dir.is_dir():
-            return
-
-        file_ids = set()
-        for feat_file in sorted(features_dir.glob("FEAT-[0-9]*.md")):
-            feat_id = feat_file.stem
-            file_ids.add(feat_id)
-            text = feat_file.read_text(encoding="utf-8")
-            title = feat_id
-            status = ""
-            initiative = ""
-
-            m = re.search(r"^#\s+(?:FEAT-\d+:\s*)?(.+)", text, re.MULTILINE)
-            if m:
-                title = m.group(1).strip()
-            for line in text.splitlines():
-                if "**Status**" in line:
-                    status = line.split(":")[-1].strip().rstrip("*").strip()
-                elif "**Initiative**" in line:
-                    initiative = line.split(":")[-1].strip().rstrip("*").strip()
-
-            # Merge: if feature already exists in board, update; otherwise add
-            existing = next((f for f in self.features if f.get("ID") == feat_id), None)
-            if not existing:
-                self.features.append({
-                    "ID": feat_id,
-                    "Title": title,
-                    "Initiative": initiative,
-                    "Status": status,
-                })
-
-    def _parse_board(self):
-        """Parse board.md into sections and features."""
-        # Parse features table
-        features_section = extract_section(self.board_text, "Features")
-        if features_section:
-            self.features = parse_table_rows(features_section)
-
-        # Parse board columns
-        for column in ["Backlog", "Ready", "In Progress", "Review", "Done"]:
-            section = extract_section(self.board_text, column)
-            if section:
-                rows = parse_table_rows(section)
-                self.board_sections[column] = rows
-            else:
-                self.board_sections[column] = []
-
-    def _load_stories(self):
-        """Load all story files."""
-        stories_dir = self.kanban_dir / "stories"
-        if not stories_dir.is_dir():
-            return
-
-        for story_file in sorted(stories_dir.glob("STORY-*.md")):
-            story_id = story_file.stem
-            text = story_file.read_text(encoding="utf-8")
-            status = ""
-            title = story_id
-            feature = ""
-
-            depends_on = []
-            github_ref = ""
-
-            # Parse header
-            for line in text.splitlines():
-                if line.startswith("# "):
-                    title = line[2:].strip()
-                elif "**Status**" in line:
-                    status = line.split(":")[-1].strip().rstrip("*").strip()
-                elif "**Feature**" in line:
-                    feature = line.split(":")[-1].strip().rstrip("*").strip()
-                elif "**Depends-On**" in line:
-                    dep_val = line.split(":")[-1].strip().rstrip("*").strip()
-                    if dep_val and dep_val != "(none)":
-                        depends_on = [d.strip() for d in re.split(r"[,;]", dep_val) if d.strip().startswith("STORY-")]
-                elif "**GitHub**" in line:
-                    gh_val = line.split(":", 1)[-1].strip().rstrip("*").strip()
-                    if gh_val and gh_val != "(none)":
-                        github_ref = gh_val
-
-            checked, total = count_checkboxes(text)
-
-            self.stories[story_id] = {
-                "id": story_id,
-                "title": title,
-                "status": status,
-                "feature": feature,
-                "criteria_done": checked,
-                "criteria_total": total,
-                "depends_on": depends_on,
-                "github_ref": github_ref,
-                "text": text,
-            }
 
 
 # --- Dashboard Rendering ---
@@ -361,7 +163,7 @@ def render_board_summary(data: KanbanData, width: int) -> str:
     lines.append(Colors.c(Colors.BOLD, "  KANBAN BOARD"))
     lines.append("")
 
-    columns = ["Backlog", "Ready", "In Progress", "Review", "Done"]
+    columns = STATUSES
     col_colors = {
         "Backlog": Colors.DIM,
         "Ready": Colors.YELLOW,
@@ -435,9 +237,9 @@ def render_features(data: KanbanData, width: int) -> str:
     }
 
     for feat in data.features:
-        fid = feat.get("ID", "")
-        title = feat.get("Title", "")
-        status = feat.get("Status", "")
+        fid = feat["id"]
+        title = feat["title"]
+        status = feat["status"]
         color = status_colors.get(status, Colors.WHITE)
         status_badge = Colors.c(color, f"[{status}]")
         lines.append(f"  {Colors.c(Colors.DIM, fid)}  {title}  {status_badge}")
@@ -459,7 +261,7 @@ def render_active_stories(data: KanbanData, width: int) -> str:
 
     for story in active:
         sid = story["id"]
-        title = story["title"]
+        title = f"{sid}: {story['title']}"
         done = story["criteria_done"]
         total = story["criteria_total"]
 
@@ -489,46 +291,36 @@ def render_sprint(data: KanbanData, width: int) -> str:
     lines.append(Colors.c(Colors.BOLD, "  SPRINT"))
     lines.append("")
 
-    if not data.sprint_text:
+    if not data.sprint:
         lines.append(Colors.c(Colors.DIM, "  (No sprint defined)"))
         return "\n".join(lines)
 
-    # Extract sprint name
-    for line in data.sprint_text.splitlines():
-        if line.startswith("## Current Sprint:"):
-            sprint_name = line.replace("## Current Sprint:", "").strip()
-            lines.append(f"  {Colors.c(Colors.CYAN, sprint_name)}")
-            break
+    lines.append(f"  {Colors.c(Colors.CYAN, data.sprint['name'])}")
 
-    # Parse sprint backlog table
-    sprint_section = extract_section(data.sprint_text, "Sprint Backlog")
-    if sprint_section:
-        rows = parse_table_rows(sprint_section)
-        if rows:
-            done_count = sum(1 for r in rows if r.get("Status", "").strip() in ("Done", "Completed"))
-            in_progress = sum(1 for r in rows if "Progress" in r.get("Status", ""))
-            total = len(rows)
+    # Status comes from the story file; the table column is a fallback for missing files
+    statuses = [
+        data.stories[row["ID"]]["status"] if row.get("ID") in data.stories
+        else normalize_status(row.get("Status", ""))
+        for row in data.sprint["rows"]
+    ]
+    if statuses:
+        total = len(statuses)
+        done_count = statuses.count("Done")
+        in_progress = statuses.count("In Progress")
+        lines.append(f"  Stories: {total} total, "
+                     f"{Colors.c(Colors.GREEN, str(done_count))} done, "
+                     f"{Colors.c(Colors.BLUE, str(in_progress))} in progress, "
+                     f"{Colors.c(Colors.DIM, str(total - done_count - in_progress))} remaining")
 
-            lines.append(f"  Stories: {total} total, "
-                         f"{Colors.c(Colors.GREEN, str(done_count))} done, "
-                         f"{Colors.c(Colors.BLUE, str(in_progress))} in progress, "
-                         f"{Colors.c(Colors.DIM, str(total - done_count - in_progress))} remaining")
+        pct = int((done_count / total) * 100)
+        bar_len = min(40, width - 20)
+        filled = int(bar_len * done_count / total)
+        bar = "█" * filled + "░" * (bar_len - filled)
+        color = Colors.GREEN if pct == 100 else Colors.YELLOW
+        lines.append(f"  Progress: {Colors.c(color, bar)} {pct}%")
 
-            if total > 0:
-                pct = int((done_count / total) * 100)
-                bar_len = min(40, width - 20)
-                filled = int(bar_len * done_count / total)
-                bar = "█" * filled + "░" * (bar_len - filled)
-                color = Colors.GREEN if pct == 100 else Colors.YELLOW
-                lines.append(f"  Burndown: {Colors.c(color, bar)} {pct}%")
-
-    # Extract goal
-    for line in data.sprint_text.splitlines():
-        if line.strip().startswith("- Goal:"):
-            goal = line.split(":", 1)[1].strip()
-            if goal and goal != "(TBD)":
-                lines.append(f"  Goal:     {Colors.c(Colors.DIM, goal)}")
-            break
+    if data.sprint["goal"]:
+        lines.append(f"  Goal:     {Colors.c(Colors.DIM, data.sprint['goal'])}")
 
     return "\n".join(lines)
 
@@ -589,7 +381,7 @@ def render_dependencies(data: KanbanData, width: int) -> str:
 
     for story_id, dep_id, dep_status in blocked:
         story = data.stories[story_id]
-        title = story["title"].split(":", 1)[-1].strip() if ":" in story["title"] else story["title"]
+        title = story["title"]
         lines.append(f"  {Colors.c(Colors.RED, '✗')} {Colors.c(Colors.BOLD, story_id)}: {title[:50]}")
         lines.append(f"    Blocked by: {Colors.c(Colors.YELLOW, dep_id)} ({dep_status})")
         lines.append("")
@@ -609,7 +401,7 @@ def render_recent_changelog(data: KanbanData, width: int) -> str:
         lines.append(Colors.c(Colors.DIM, "  (No changelog)"))
         return "\n".join(lines)
 
-    changelog_text = changelog_path.read_text(encoding="utf-8")
+    changelog_text = read_text(changelog_path)
     entries = []
     current_date = ""
     for line in changelog_text.splitlines():
@@ -629,12 +421,21 @@ def render_recent_changelog(data: KanbanData, width: int) -> str:
     return "\n".join(lines)
 
 
+def render_warnings(data: KanbanData) -> str:
+    """Render inconsistencies between .kanban/ files."""
+    if not data.warnings:
+        return ""
+    lines = ["", Colors.c(Colors.BOLD + Colors.YELLOW, "  WARNINGS"), ""]
+    lines += [f"  {Colors.c(Colors.YELLOW, '!')} {warning}" for warning in data.warnings]
+    return "\n".join(lines)
+
+
 def render_footer(width: int) -> str:
     """Render footer."""
     lines = []
     lines.append("")
     lines.append(Colors.c(Colors.DIM, "─" * width))
-    lines.append(Colors.c(Colors.DIM, "  StoryForge Dashboard • Run with: python scripts/dashboard.py"))
+    lines.append(Colors.c(Colors.DIM, "  StoryForge Dashboard"))
     return "\n".join(lines)
 
 
@@ -655,6 +456,7 @@ def render_dashboard(project_dir: Path):
         render_features(data, width),
         render_active_stories(data, width),
         render_dependencies(data, width),
+        render_warnings(data),
         render_sprint(data, width),
         render_velocity(data, width),
         render_recent_changelog(data, width),
