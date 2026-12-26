@@ -224,6 +224,14 @@ class TestSessionStart:
         ("- **Status**: Not In Progress", False),
         ("- **Status**: Done (was In Progress)", False),
         ("- **Status**:\n- **Created**: In Progress", False),
+        ("- Status: In Progress", True),
+        ("* status:in progress (started: \"go\")", True),
+        ("- **Status**: In Progress (note)", True),
+        ("- Status: Review (was In Progress)", False),
+        ("- Status: Done\n- **Status**: In Progress", False),
+        ("Status: In Progress", False),
+        ("## Log\n\n- Status: In Progress", False),
+        ("## Log\n\n- **Status**: In Progress", True),
     ])
     def test_agrees_with_the_parser_on_what_is_in_progress(self, project, lines, active):
         path = project / ".kanban" / "stories" / "STORY-001.md"

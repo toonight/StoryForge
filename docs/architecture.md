@@ -210,7 +210,9 @@ features/FEAT-NNN.md  --+        |
 Story and feature files are the source of truth. `kanban.py` is the only parser, so
 the board, the terminal dashboard and the web UI cannot disagree. A `board.md`
 without markers was written by hand and is only converted on request
-(`kanban.py sync --adopt`, which keeps the original as `board.legacy.md`).
+(`kanban.py sync --adopt`, which keeps the original as `board.legacy.md`). With
+`--import`, stories, features and notes that exist only in that board first get
+their own files.
 
 ## Security Architecture
 

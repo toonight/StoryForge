@@ -18,6 +18,7 @@ Create a new StoryForge Story file with all required fields.
    - Which Feature this belongs to (check `.kanban/features/` for existing files)
    - If the Feature doesn't exist yet, create a new FEAT-NNN.md file in
      `.kanban/features/` using FEAT-TEMPLATE.md as the base
+   - If it serves the whole project rather than one Feature, use `Cross-cutting`
    - Which Initiative the Feature belongs to
    - Brief context for why this work is needed
    - Acceptance criteria (specific, verifiable items)
@@ -32,9 +33,10 @@ Create a new StoryForge Story file with all required fields.
 ```markdown
 # STORY-NNN: (Title)
 
-- **Feature**: FEAT-NNN - (Feature Name)
+- **Feature**: FEAT-NNN - (Feature Name), or Cross-cutting
 - **Initiative**: INIT-NNN - (Initiative Name)
 - **Status**: Backlog
+- **Progress**: (none, or one line shown on the board)
 - **Created**: (Today's date)
 - **Depends-On**: (none, or STORY-NNN, STORY-NNN)
 - **GitHub**: (none, or #issue-number, PR #pr-number)

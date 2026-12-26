@@ -195,7 +195,7 @@ if ($SkipKanban -and (Test-Path $BoardPath) -and
         -not (Select-String -Path $BoardPath -Pattern "storyforge:board:start" -Quiet)) {
     Write-Host ""
     Write-Host "NOTE: board.md is maintained by hand. To generate it from the story files:"
-    Write-Host "  python .claude\storyforge\kanban.py sync --adopt"
+    Write-Host "  python .claude\storyforge\kanban.py sync --import"
 }
 
 # Update .gitignore

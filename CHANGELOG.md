@@ -18,6 +18,10 @@ If you installed an earlier version, re-run the installer and `bootstrap_project
 - Story files are the single source of truth; `board.md` is generated from them (`kanban.py sync`, run by a hook)
 - `kanban.py check` reports inconsistencies; `sync --adopt` converts a hand-written board and keeps the original and
   reports statuses that differ
+- `sync --import` also creates the stories and features that exist only in a hand-written board, notes included
+- Fields without bold (`- Status: Done`) and notes after a status (`Done (accepted)`) are understood
+- The board shows a progress note per story; stories can be `Cross-cutting` instead of having a feature
+- After an edit, the hook only reports problems with the story or feature that changed
 - The dashboard and web UI share one parser and always show the same state
 - Fixed: the story template counted as a story in progress; table rows with an empty cell were dropped;
   values containing a colon were truncated; the web UI never showed sprint, backlog or initiatives

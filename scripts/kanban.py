@@ -9,11 +9,13 @@ Story and feature files are the source of truth. The part of board.md between
 the storyforge:board markers is generated from them; the rest is left alone.
 
 Usage:
-    python kanban.py sync  [PROJECT] [--adopt]   Regenerate board.md
-    python kanban.py check [PROJECT]             Report inconsistencies (exit 1 if any)
+    python kanban.py sync  [PROJECT] [--adopt | --import]   Regenerate board.md
+    python kanban.py check [PROJECT]                        Report inconsistencies (exit 1 if any)
 
 A board.md without markers was written by hand and is never overwritten.
 --adopt converts it and keeps the original as board.legacy.md.
+--import does the same, after creating the stories and features that exist only
+in board.md and copying its progress notes into the story files.
 
 Requires: Python 3.8+ (stdlib only, no pip dependencies)
 """
@@ -31,6 +33,7 @@ STATUSES = ["Backlog", "Ready", "In Progress", "Review", "Done"]
 BOARD_START = "<!-- storyforge:board:start -->"
 BOARD_END = "<!-- storyforge:board:end -->"
 BOARD_NOTE = "<!-- Generated from stories/ and features/. Edit those files, not this section. -->"
+CROSS_CUTTING = r"\b(?:cross-cutting|transvers(?:e|al))\b"
 
 
 class ManualBoard(Exception):
@@ -104,14 +107,26 @@ def count_checkboxes(text: str) -> tuple[int, int]:
     return sum(1 for b in boxes if b != " "), len(boxes)
 
 
+def _meta_line(text: str, key: str) -> re.Match | None:
+    """Find "- **Key**: value", or "- Key: value" before the first section, where it cannot be prose.
+
+    The SessionStart hook reads the status the same way: keep them in line.
+    """
+    flags = re.MULTILINE | re.IGNORECASE
+    name = re.escape(key)
+    header = re.split(r"^##", text, maxsplit=1, flags=re.MULTILINE)[0]
+    found = [re.search(rf"^[ \t]*(?:[-*][ \t]+)?\*\*{name}(?:\*\*:|:\*\*)[ \t]*(.*?)[ \t]*$", text, flags),
+             re.search(rf"^[ \t]*[-*][ \t]+{name}:[ \t]*(.*?)[ \t]*$", header, flags)]
+    return min((m for m in found if m), key=lambda m: m.start(), default=None)
+
+
 def _meta(text: str, key: str) -> str:
-    m = re.search(rf"^[ \t]*(?:[-*][ \t]+)?\*\*{re.escape(key)}(?:\*\*:|:\*\*)[ \t]*(.*?)[ \t]*$",
-                  text, re.MULTILINE | re.IGNORECASE)
+    m = _meta_line(text, key)
     return m.group(1) if m else ""
 
 
 def _title(text: str, fallback: str) -> str:
-    m = re.search(r"^#[ \t]+(?:(?:STORY|FEAT)-\d+:?[ \t]*)?(.*?)[ \t]*$", text, re.MULTILINE)
+    m = re.search(r"^#[ \t]+(?:(?:STORY|FEAT)-\d+(?:[^\S\n]*:)?[ \t]*)?(.*?)[ \t]*$", text, re.MULTILINE)
     return (m.group(1) if m else "") or fallback
 
 
@@ -120,9 +135,21 @@ def _is_placeholder(value: str) -> bool:
 
 
 def normalize_status(value: str) -> str | None:
-    """Return the canonical status, or None if it is not a known state."""
-    key = re.sub(r"[\s_-]+", "", value).lower()
+    """Return the canonical status, or None if it is not a known state. "Done (note)" is Done."""
+    key = re.sub(r"[\s_-]+", "", value.split("(", 1)[0]).lower()
     return next((s for s in STATUSES if s.replace(" ", "").lower() == key), None)
+
+
+def _progress(text: str) -> str:
+    """Return the Progress field, or else the note that follows the status in parentheses."""
+    progress = _meta(text, "Progress")
+    if not _is_placeholder(progress):
+        return progress
+    status = _meta(text, "Status")
+    if "(" not in status or normalize_status(status) is None:
+        return ""
+    note = status[status.index("("):]
+    return note[1:-1].strip() if re.fullmatch(r"\((?:[^()]|\([^()]*\))*\)", note) else note
 
 
 def _number(item_id: str) -> int:
@@ -157,6 +184,7 @@ def load_story(path: Path) -> dict:
         "initiative": _meta(text, "Initiative"),
         "status": normalize_status(raw_status) or "Backlog",
         "raw_status": raw_status,
+        "progress": _progress(text),
         "created": _meta(text, "Created"),
         "depends_on": _refs("STORY", _meta(text, "Depends-On")),
         "github_ref": "" if _is_placeholder(github) else github,
@@ -177,6 +205,7 @@ def load_feature(path: Path) -> dict:
         "initiative": _meta(text, "Initiative"),
         "status": normalize_status(raw_status) or "Backlog",
         "raw_status": raw_status,
+        "progress": _progress(text),
         "created": _meta(text, "Created"),
         "goal": extract_section(text, "Goal"),
         "story_refs": _refs("STORY", extract_section(text, "Stories")),
@@ -282,15 +311,53 @@ def _load_initiatives(board: str, backlog: str, items: list[dict]) -> list[dict]
     return sorted(found.values(), key=lambda i: _number(i["id"]))
 
 
+def _parse_entry(text: str) -> dict:
+    """Split "Title (FEAT-NNN) - note", as found after a story ID in a hand-written board."""
+    text = re.sub(r"^\]\([^)]*\)", "", text).lstrip("\u00a0 \t:*_]\u2014\u2013-")
+    m = re.search(rf"\(([^()]*(?:\bFEAT-\d+\b|{CROSS_CUTTING})[^()]*)\)", text, re.IGNORECASE)
+    if m:
+        title, feature, note = text[:m.start()], m.group(1), text[m.end():]
+    else:
+        title, _, note = re.sub(r"\s+[\u2014\u2013-]+\s+", "\n", text, count=1).partition("\n")
+        feature = ""
+    return {"title": title.strip(" \t*"), "feature": feature,
+            "note": note.strip().lstrip("\u00a0 \t:;,\u2014\u2013-")}
+
+
+def _manual_entries(board: str) -> dict[str, dict]:
+    """Return the stories listed in a hand-written board: status, title, feature and note."""
+    entries: dict[str, dict] = {}
+    for status in STATUSES:
+        texts: dict[str, str] = {}
+        headers: list[str] = []
+        current = None
+        for line in extract_section(board, status).splitlines():
+            bullet = re.match(r"^\s*[-*]\W*(STORY-\d+)\b(.*)$", line)
+            if bullet:
+                current = bullet.group(1)
+                texts[current] = bullet.group(2)
+            elif current and re.match(r"^\s+\S", line):
+                texts[current] += " " + line.strip()
+            else:
+                current = None
+            if line.lstrip().startswith("|"):
+                cells = _cells(line)
+                m = re.match(r"^\W*(STORY-\d+)\b", cells[0])
+                if m:
+                    row = dict(zip((h.lower() for h in headers), cells))
+                    note = row.get("progress") or row.get("notes") or row.get("note") or ""
+                    entries[m.group(1)] = {"status": status, "title": row.get("title", ""),
+                                           "feature": row.get("feature", ""), "note": note}
+                elif not re.match(r"^:?-+:?$", cells[0]):
+                    headers = cells
+        for story_id, text in texts.items():
+            entries[story_id] = {"status": status, **_parse_entry(text)}
+    return entries
+
+
 def _manual_statuses(board: str) -> dict[str, str]:
     """Return the column of each story in a hand-written board."""
-    result = {}
-    for status in STATUSES:
-        for line in extract_section(board, status).splitlines():
-            m = re.match(r"^\s*(?:\||[-*])\W*(STORY-\d+)\b", line)
-            if m:
-                result[m.group(1)] = status
-    return result
+    return {story_id: entry["status"] for story_id, entry in _manual_entries(board).items()}
 
 
 def _missing(kanban_dir: Path, folder: str, prefix: str) -> list[str]:
@@ -330,8 +397,8 @@ def _warnings(kanban_dir: Path, board: str, stories: list[dict], features: list[
     feature_ids = {f["id"] for f in features}
     for s in stories:
         refs = _refs("FEAT", s["feature"])
-        if not refs:
-            warnings.append(f"{s['id']}: no feature (FEAT-NNN).")
+        if not refs and not re.search(CROSS_CUTTING, s["feature"], re.IGNORECASE):
+            warnings.append(f"{s['id']}: no feature (FEAT-NNN, or Cross-cutting).")
         for ref in refs:
             if ref not in feature_ids:
                 warnings.append(f"{s['id']}: feature {ref} has no file in features/.")
@@ -384,20 +451,29 @@ def _table(headers: list[str], rows: list[list[str]]) -> str:
     return "\n".join(lines)
 
 
+def _feature_cell(feature: str) -> str:
+    cross_cutting = re.search(CROSS_CUTTING, feature, re.IGNORECASE)
+    return ", ".join(_refs("FEAT", feature)) or ("Cross-cutting" if cross_cutting else "")
+
+
 def _generated(stories: list[dict], features: list[dict]) -> str:
     parts = [BOARD_START, BOARD_NOTE, "", "## Stories", ""]
     for status in STATUSES:
-        rows = [[s["id"], s["title"], ", ".join(_refs("FEAT", s["feature"])),
-                 f"{s['criteria_done']}/{s['criteria_total']}"]
-                for s in stories if s["status"] == status]
-        parts += [f"### {status}", "",
-                  _table(["ID", "Title", "Feature", "Criteria"], rows) if rows else "(No stories)", ""]
+        column = [s for s in stories if s["status"] == status]
+        headers = ["ID", "Title", "Feature", "Criteria"]
+        rows = [[s["id"], s["title"], _feature_cell(s["feature"]),
+                 f"{s['criteria_done']}/{s['criteria_total']}"] for s in column]
+        if any(s["progress"] for s in column):
+            headers.append("Progress")
+            rows = [row + [s["progress"]] for row, s in zip(rows, column)]
+        parts += [f"### {status}", "", _table(headers, rows) if rows else "(No stories)", ""]
     rows = []
     for f in features:
         own = [s for s in stories if f["id"] in _refs("FEAT", s["feature"])]
         done = sum(1 for s in own if s["status"] == "Done")
         rows.append([f["id"], f["title"], ", ".join(_refs("INIT", f["initiative"])),
-                     f["status"], f"{done}/{len(own)}"])
+                     f["status"] + (f" ({f['progress']})" if f["progress"] else ""),
+                     f"{done}/{len(own)}"])
     parts += ["## Features", "",
               _table(["ID", "Title", "Initiative", "Status", "Stories done"], rows) if rows
               else "(No features)", "", BOARD_END]
@@ -418,6 +494,87 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _add_progress(path: Path, note: str) -> bool:
+    """Add a Progress line below the status, leaving every other byte as it is."""
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    unix = text.replace("\r\n", "\n")
+    m = _meta_line(unix, "Status")
+    if not m:
+        return False
+    label = re.sub("status", "Progress", unix[m.start():m.start(1)], flags=re.IGNORECASE).rstrip()
+    lines = text.split("\n")
+    number = unix.count("\n", 0, m.start(1))
+    ending = "\r" if lines[number].endswith("\r") else ""
+    lines.insert(number + 1, f"{label} {note}{ending}")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_bytes("\n".join(lines).encode("utf-8"))
+    os.replace(tmp, path)
+    return True
+
+
+def import_board(kanban_dir: Path) -> list[str]:
+    """Move what only a hand-written board.md holds into story and feature files.
+
+    Returns what was done. Raises ValueError, before any change, if something would be lost.
+    """
+    board = read_text(kanban_dir / "board.md")
+    if _has_markers(board):
+        return []
+    if (kanban_dir / "board.legacy.md").exists():
+        raise ValueError("board.legacy.md already exists. Move it away first.")
+    stories, feature_files = _load_items(kanban_dir)
+    entries = _manual_entries(board)
+    features = {f["id"]: f for f in _load_features(board, feature_files)}
+    new_stories, new_features = missing_stories(kanban_dir), missing_features(kanban_dir)
+    lost = [i for i in new_stories if i not in entries] + [i for i in new_features if i not in features]
+    if lost:
+        raise ValueError(f"board.md mentions {', '.join(lost)} without an entry to import. "
+                         "Create their files in stories/ and features/, or remove the mention.")
+
+    backlog = read_text(kanban_dir / "backlog.md")
+    titles = {i["id"]: i["title"] for i in _load_initiatives(board, backlog, feature_files + stories)}
+
+    def named(item_id: str, title: str) -> str:
+        return f"{item_id} - {title}" if title else item_id
+
+    def create(folder: str, item_id: str, title: str, meta: dict[str, str], rest: str) -> None:
+        lines = "".join(f"- **{key}**: {value}\n" for key, value in meta.items() if value)
+        (kanban_dir / folder).mkdir(exist_ok=True)
+        _write(kanban_dir / folder / f"{item_id}.md", f"# {item_id}: {title or item_id}\n\n{lines}\n{rest}")
+
+    source = "Imported from the hand-written board, kept in board.legacy.md.\n"
+    done = []
+    for feat_id in new_features:
+        f = features[feat_id]
+        own = sorted({i for i, e in entries.items() if feat_id in _refs("FEAT", e["feature"])}
+                     | {s["id"] for s in stories if feat_id in _refs("FEAT", s["feature"])}, key=_number)
+        initiative = ", ".join(named(i, titles.get(i, "")) for i in _refs("INIT", f["initiative"]))
+        create("features", feat_id, f["title"], {
+            "Initiative": initiative or f["initiative"], "Status": f["status"] or "Backlog",
+        }, f"## Goal\n\n{source}\n## Stories\n\n" + "".join(f"- {i}\n" for i in own))
+        done.append(f"Created features/{feat_id}.md")
+    for story_id in new_stories:
+        entry = entries[story_id]
+        refs = [features[r] for r in _refs("FEAT", entry["feature"]) if r in features]
+        inits = _refs("INIT", " ".join(f["initiative"] for f in refs))
+        create("stories", story_id, entry["title"], {
+            "Feature": ", ".join(named(f["id"], f["title"]) for f in refs) or entry["feature"],
+            "Initiative": ", ".join(named(i, titles.get(i, "")) for i in inits),
+            "Status": entry["status"], "Progress": entry["note"],
+        }, f"## Context\n\n{source}\n## Acceptance Criteria\n\n(To be written)\n")
+        done.append(f"Created stories/{story_id}.md")
+    for s in stories:
+        note = entries.get(s["id"], {}).get("note")
+        path = kanban_dir / "stories" / s["file"]
+        if note and _is_placeholder(_meta(read_text(path), "Progress")):
+            done.append(f"Added a progress note to stories/{s['file']}" if _add_progress(path, note) else
+                        f"WARNING: {s['id']}: its note could not be added; it is in board.legacy.md")
+    return done
+
+
 def sync_board(kanban_dir: Path, adopt: bool = False) -> bool:
     """Regenerate board.md from story and feature files. Returns True if it changed."""
     path = kanban_dir / "board.md"
@@ -430,7 +587,7 @@ def sync_board(kanban_dir: Path, adopt: bool = False) -> bool:
         if board.strip():
             if not adopt:
                 raise ManualBoard("board.md was written by hand, so it was left unchanged. "
-                                  "Run kanban.py sync --adopt to generate it from now on; "
+                                  "Run kanban.py sync --import to generate it from now on; "
                                   "the original is kept as board.legacy.md.")
             legacy = kanban_dir / "board.legacy.md"
             if legacy.exists():
@@ -438,7 +595,7 @@ def sync_board(kanban_dir: Path, adopt: bool = False) -> bool:
             lost = missing_stories(kanban_dir) + missing_features(kanban_dir)
             if lost:
                 raise ValueError(f"{', '.join(lost)} exist only in board.md. "
-                                 "Create their files in stories/ and features/ first.")
+                                 "Use sync --import to create their files from it.")
             legacy.write_bytes(path.read_bytes())
         heading = re.match(r"\s*(# .*)", board)
         title = heading.group(1) if heading else f"# {kanban_dir.resolve().parent.name} Kanban Board"
@@ -452,9 +609,10 @@ def sync_board(kanban_dir: Path, adopt: bool = False) -> bool:
 
 # --- Command line ---
 
-def _hook(kanban_dir: Path) -> None:
-    """PostToolUse hook: sync, then tell Claude only what it needs to know."""
+def _hook(kanban_dir: Path, edited: str | None) -> None:
+    """PostToolUse hook: sync, then tell Claude only what concerns the edited file."""
     notes = []
+    item = re.search(r"\b((?:STORY|FEAT)-\d+)\.md$", edited or "")
     try:
         try:
             if sync_board(kanban_dir):
@@ -462,7 +620,8 @@ def _hook(kanban_dir: Path) -> None:
                              "Do not edit it by hand.")
         except ManualBoard as e:
             notes.append(str(e))
-        notes += load_board(kanban_dir)["warnings"]
+        notes += [w for w in load_board(kanban_dir)["warnings"]
+                  if edited is None or (item and re.search(rf"\b{item.group(1)}\b", w))]
     except Exception as e:  # a hook must never disturb the edit that triggered it
         notes.append(f"board.md could not be regenerated ({e}).")
     if notes:
@@ -475,6 +634,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=["sync", "check", "hook"])
     parser.add_argument("project", nargs="?", type=Path, default=Path("."))
     parser.add_argument("--adopt", action="store_true", help="convert a hand-written board.md")
+    parser.add_argument("--import", action="store_true", dest="import_board",
+                        help="like --adopt, and create the files of stories that only board.md lists")
+    parser.add_argument("--file", help=argparse.SUPPRESS)  # hook: the file that was edited
     # With older Pythons (3.9 for one), parse_args rejects a project given after --adopt
     args = parser.parse_intermixed_args(argv)
     kanban_dir = args.project / ".kanban"
@@ -485,15 +647,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: no .kanban/ directory in {args.project.resolve()}", file=sys.stderr)
         return 1
     if args.command == "hook":
-        _hook(kanban_dir)
+        _hook(kanban_dir, args.file)
         return 0
     conflicts = []
     if args.command == "sync":
         board = read_text(kanban_dir / "board.md")
-        if args.adopt and not _has_markers(board):
+        adopt = args.adopt or args.import_board
+        if adopt and not _has_markers(board):
             conflicts = _status_conflicts(board, _load_items(kanban_dir)[0])
         try:
-            changed = sync_board(kanban_dir, adopt=args.adopt)
+            if args.import_board:
+                for line in import_board(kanban_dir):
+                    print(line)
+            changed = sync_board(kanban_dir, adopt=adopt)
         except (ManualBoard, ValueError) as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1

@@ -1,8 +1,9 @@
 # STORY-NNN: Title
 
-- **Feature**: FEAT-NNN - Feature Name
+- **Feature**: FEAT-NNN - Feature Name | Cross-cutting
 - **Initiative**: INIT-NNN - Initiative Name
 - **Status**: Backlog | Ready | In Progress | Review | Done
+- **Progress**: (none) | One line shown on the board
 - **Created**: YYYY-MM-DD
 - **Depends-On**: (none) | STORY-NNN, STORY-NNN
 - **GitHub**: (none) | #issue-number | PR #pr-number

@@ -196,12 +196,15 @@ Bash, so Windows needs [Git for Windows](https://git-scm.com/download/win).
 ./scripts/install_storyforge.sh                              # refreshes ~/.claude/
 cd /path/to/your-project
 /path/to/StoryForge/scripts/bootstrap_project.sh --update    # -Update in PowerShell
-python .claude/storyforge/kanban.py sync --adopt             # lets StoryForge generate board.md
+python .claude/storyforge/kanban.py sync --import            # lets StoryForge generate board.md
 ```
 
 Earlier guardrails had serious gaps: `.env` files stayed readable, and the project hooks meant to block
 dangerous commands never ran. Upgrading replaces them. `--update` backs up any skill or rule you customized before
-refreshing it, and `--adopt` keeps your previous board as `board.legacy.md`.
+refreshing it. `--import` creates a file for each story and feature that only your old board lists, adds
+its progress notes to the story files, and keeps the board as `board.legacy.md`. It stops before changing
+anything if an item would be lost. `--adopt` converts the board without touching the story files.
+Stories are then sorted by ID, and any script of yours that reads `board.md` must handle its new tables.
 
 ## The Board
 
@@ -214,7 +217,14 @@ python .claude/storyforge/kanban.py check    # list inconsistencies; exit code 1
 ```
 
 `check` finds unknown statuses, missing story or feature files, several stories in progress, and an
-outdated board. Only the part of `board.md` between the `storyforge:board` markers is generated:
+outdated board. After an edit, the hook only mentions problems with the story or feature you changed.
+
+Story fields can be written `- **Status**: Done` or `- Status: Done`. The board shows a progress note
+next to each story: its `Progress` field, or else what follows the status in parentheses, as in
+`Done (accepted on 2026-12-22)`. A story that serves the whole project can have `Cross-cutting` as its
+feature.
+
+Only the part of `board.md` between the `storyforge:board` markers is generated:
 anything you write outside it is kept, and a board without markers is never overwritten.
 
 ## Dashboard

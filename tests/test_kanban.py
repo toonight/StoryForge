@@ -81,9 +81,32 @@ class TestParsing:
     @pytest.mark.parametrize("raw,expected", [
         ("In Progress", "In Progress"), ("in-progress", "In Progress"), ("DONE", "Done"),
         ("Backlog | Ready | In Progress | Review | Done", None), ("Doing", None), ("", None),
+        ("Done (accepted on 2026-12-22)", "Done"), ("In Progress (was Done)", "In Progress"),
+        ("(Done)", None), ("Not Done (yet)", None),
     ])
     def test_status(self, raw, expected):
         assert kanban.normalize_status(raw) == expected
+
+    def test_metadata_without_bold(self, project):
+        path = project / ".kanban" / "stories" / "STORY-001.md"
+        path.write_text("# STORY-001 : Page d'été\n\n- Feature: FEAT-004 Été\n"
+                        "- Status: Review (créée lundi ; à relire)\n\n## Journal\n\n"
+                        "- Created: not metadata\n", encoding="utf-8")
+        data = kanban.load_story(path)
+        assert data["title"] == "Page d'été"
+        assert data["feature"] == "FEAT-004 Été"
+        assert data["status"] == "Review"
+        assert data["progress"] == "créée lundi ; à relire"
+        assert data["created"] == ""
+
+    def test_the_first_status_line_wins_whatever_its_style(self, project):
+        path = project / ".kanban" / "stories" / "STORY-001.md"
+        path.write_text("# STORY-001: X\n\n- Status: Done\n\n## Log\n\n- **Status**: Review\n", encoding="utf-8")
+        assert kanban.load_story(path)["status"] == "Done"
+
+    def test_progress_field_wins_over_the_status_note(self, project):
+        data = kanban.load_story(story(project, 1, "Review (since Monday)", Progress="Waiting for sign-off"))
+        assert data["progress"] == "Waiting for sign-off"
 
     def test_template_is_not_a_story(self, project):
         assert kanban.load_board(project / ".kanban")["stories"] == []
@@ -148,6 +171,18 @@ class TestWarnings:
         assert "FEAT-001" in self.warnings(project)
         assert "STORY-009" in self.warnings(project)
 
+    @pytest.mark.parametrize("value", ["Cross-cutting", "Transverse (INIT-001)", "transverse"])
+    def test_cross_cutting_story_needs_no_feature(self, project, value):
+        story(project, 1, Feature=value)
+        kanban.sync_board(project / ".kanban")
+        assert self.warnings(project) == ""
+        row = kanban.parse_table_rows(kanban.extract_section(board_text(project), "Backlog"))[0]
+        assert row["Feature"] == "Cross-cutting"
+
+    def test_story_without_a_feature(self, project):
+        story(project, 1, Feature="")
+        assert "STORY-001: no feature" in self.warnings(project)
+
     def test_several_stories_in_progress(self, project):
         feature(project)
         story(project, 1, "In Progress")
@@ -181,6 +216,18 @@ class TestSync:
         kanban.sync_board(project / ".kanban")
         assert "STORY-001" not in kanban.extract_section(board_text(project), "Ready")
         assert "STORY-001" in kanban.extract_section(board_text(project), "Done")
+
+    def test_board_shows_progress_notes(self, project):
+        feature(project, status="In Progress (moved up)")
+        story(project, 1, "Review", Progress="Built | not signed")
+        story(project, 2, "Done")
+        kanban.sync_board(project / ".kanban")
+        review = kanban.parse_table_rows(kanban.extract_section(board_text(project), "Review"))
+        assert review[0]["Progress"] == "Built | not signed"
+        done = kanban.parse_table_rows(kanban.extract_section(board_text(project), "Done"))
+        assert "Progress" not in done[0]
+        features = kanban.parse_table_rows(kanban.extract_section(board_text(project), "Features"))
+        assert features[0]["Status"] == "In Progress (moved up)"
 
     def test_is_idempotent(self, project):
         story(project, 1)
@@ -230,6 +277,116 @@ class TestSync:
         assert kanban.main(["check", str(project)]) == 0
         story(project, 1)
         assert kanban.main(["check", str(project)]) == 1
+
+
+HAND_WRITTEN = """# Mine
+
+## Initiative: INIT-001 - Launch
+
+### Backlog
+
+- STORY-007 Export page (FEAT-003)
+- STORY-008: Import page (v2) (FEAT-003) — blocked by STORY-007 ; see `a|b`
+  and a second line
+- [STORY-009](stories/STORY-009.md) - Cleanup (transverse)
+- **STORY-010** – No feature – just a note
+
+### Review
+
+- STORY-001 Known story (FEAT-001) — built, to be accepted
+
+### Done
+
+| ID | Title | Feature | Notes |
+|---|---|---|---|
+| STORY-011 | From a table | FEAT-003 | fine |
+
+## Features
+
+| ID | Title | Initiative | Status |
+|---|---|---|---|
+| FEAT-001 | Core | INIT-001 | In Progress |
+| FEAT-003 | Search: indexing (v1) | INIT-001 | In Progress (moved up by DECISION-002) |
+"""
+
+
+class TestImport:
+    @pytest.fixture
+    def big(self, project):
+        (project / ".kanban" / "backlog.md").write_text(
+            "## Initiatives\n\n### INIT-001 : Première version\n", encoding="utf-8")
+        (project / ".kanban" / "board.md").write_text(HAND_WRITTEN, encoding="utf-8")
+        feature(project)
+        (project / ".kanban" / "stories" / "STORY-001.md").write_bytes(
+            "# STORY-001: Known story\r\n\r\n- Feature: FEAT-001\r\n- Status: Review (since Monday)\r\n"
+            "\r\n## Journal\r\n\r\né\r\n".encode("utf-8"))
+        return project
+
+    def run(self, project, *flags):
+        return kanban.main(["sync", *flags, str(project)])
+
+    def test_creates_the_missing_files(self, big):
+        assert self.run(big, "--adopt", "--import") == 0
+        board = kanban.load_board(big / ".kanban")
+        stories = {s["id"]: s for s in board["stories"]}
+        found = {i: (s["title"], s["feature"], s["status"], s["progress"]) for i, s in stories.items()}
+        search = "FEAT-003 - Search: indexing (v1)"
+        assert found == {
+            "STORY-001": ("Known story", "FEAT-001", "Review", "built, to be accepted"),
+            "STORY-007": ("Export page", search, "Backlog", ""),
+            "STORY-008": ("Import page (v2)", search, "Backlog",
+                          "blocked by STORY-007 ; see `a|b` and a second line"),
+            "STORY-009": ("Cleanup", "transverse", "Backlog", ""),
+            "STORY-010": ("No feature", "", "Backlog", "just a note"),
+            "STORY-011": ("From a table", search, "Done", "fine"),
+        }
+        assert stories["STORY-007"]["initiative"] == "INIT-001 - Première version"
+        feat = next(f for f in board["feature_files"] if f["id"] == "FEAT-003")
+        assert (feat["title"], feat["status"], feat["progress"]) == (
+            "Search: indexing (v1)", "In Progress", "moved up by DECISION-002")
+        assert board["warnings"] == ["STORY-010: no feature (FEAT-NNN, or Cross-cutting)."]
+        assert (big / ".kanban" / "board.legacy.md").read_text(encoding="utf-8") == HAND_WRITTEN
+
+    def test_only_adds_a_line_to_existing_files(self, big):
+        path = big / ".kanban" / "stories" / "STORY-001.md"
+        before = path.read_bytes()
+        self.run(big, "--import")
+        after = path.read_bytes()
+        assert after.replace(b"- Progress: built, to be accepted\r\n", b"") == before
+        assert after != before
+
+    def test_keeps_an_existing_progress_note(self, big):
+        path = big / ".kanban" / "stories" / "STORY-001.md"
+        path.write_text("# STORY-001: X\n\n- **Feature**: FEAT-001\n- **Status**: Review\n"
+                        "- **Progress**: mine\n", encoding="utf-8")
+        before = path.read_bytes()
+        self.run(big, "--import")
+        assert path.read_bytes() == before
+
+    def test_does_not_rewrite_a_file_with_invalid_bytes(self, big, capsys):
+        path = big / ".kanban" / "stories" / "STORY-001.md"
+        path.write_bytes(b"# STORY-001: X\n\n- Feature: FEAT-001\n- Status: Review\n\xe9\xff\n")
+        before = path.read_bytes()
+        assert self.run(big, "--import") == 0
+        assert path.read_bytes() == before
+        assert "STORY-001" in capsys.readouterr().out
+
+    def test_changes_nothing_when_an_item_has_no_entry(self, big, capsys):
+        text = HAND_WRITTEN.replace("just a note", "wait for STORY-050")
+        (big / ".kanban" / "board.md").write_text(text, encoding="utf-8")
+        assert self.run(big, "--import") == 1
+        assert "STORY-050" in capsys.readouterr().err
+        assert board_text(big) == text
+        assert sorted(p.name for p in (big / ".kanban" / "stories").glob("STORY-0*")) == ["STORY-001.md"]
+
+    def test_changes_nothing_when_a_legacy_board_exists(self, big):
+        (big / ".kanban" / "board.legacy.md").write_text("old", encoding="utf-8")
+        assert self.run(big, "--import") == 1
+        assert not (big / ".kanban" / "stories" / "STORY-007.md").exists()
+
+    def test_adopt_alone_points_to_import(self, big, capsys):
+        assert self.run(big, "--adopt") == 1
+        assert "--import" in capsys.readouterr().err
 
 
 class TestDashboardAgreesWithWeb:
@@ -296,5 +453,14 @@ class TestPostToolUseHook:
         story(project, 1)
         (project / ".kanban" / "board.md").write_text("# Mine\n", encoding="utf-8")
         out = json.loads(self.run(project, "/work/app/.kanban/stories/STORY-001.md"))
-        assert "--adopt" in out["hookSpecificOutput"]["additionalContext"]
+        assert "--import" in out["hookSpecificOutput"]["additionalContext"]
         assert board_text(project) == "# Mine\n"
+
+    def test_only_reports_the_edited_item(self, project):
+        self.install(project)
+        for number in (1, 2):
+            story(project, number, status="Doing")
+        out = json.loads(self.run(project, "C:\\work\\app\\.kanban\\stories\\STORY-002.md"))
+        context = out["hookSpecificOutput"]["additionalContext"]
+        assert "STORY-002: unknown status" in context
+        assert "STORY-001" not in context

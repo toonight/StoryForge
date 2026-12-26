@@ -163,7 +163,7 @@ if [ "$SKIP_KANBAN" = true ] && [ -f "$PROJECT_DIR/.kanban/board.md" ] \
         && ! grep -q "storyforge:board:start" "$PROJECT_DIR/.kanban/board.md"; then
     echo ""
     echo "NOTE: board.md is maintained by hand. To generate it from the story files:"
-    echo "  python .claude/storyforge/kanban.py sync --adopt"
+    echo "  python .claude/storyforge/kanban.py sync --import"
 fi
 
 # Add to .gitignore if it exists

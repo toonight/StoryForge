@@ -19,7 +19,7 @@ Update StoryForge delivery artifacts after work is completed.
    - Any decisions that need recording?
 
 2. Update the Story file in `.kanban/stories/`:
-   - Change the Status field
+   - Change the Status field, and the Progress line (what the board shows next to the Story)
    - Check off completed acceptance criteria
    - Add implementation notes if relevant
    - Add validation notes if tests were run
