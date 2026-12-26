@@ -202,9 +202,10 @@ python .claude/storyforge/kanban.py sync --import            # lets StoryForge g
 Earlier guardrails had serious gaps: `.env` files stayed readable, and the project hooks meant to block
 dangerous commands never ran. Upgrading replaces them. `--update` backs up any skill or rule you customized before
 refreshing it. `--import` creates a file for each story and feature that only your old board lists, adds
-its progress notes to the story files, and keeps the board as `board.legacy.md`. It stops before changing
-anything if an item would be lost. `--adopt` converts the board without touching the story files.
-Stories are then sorted by ID, and any script of yours that reads `board.md` must handle its new tables.
+its progress notes to the story files, keeps the order of your Ready and Backlog columns as priorities, and
+saves the old board as `board.legacy.md`. It stops before changing anything if an item would be lost.
+`--adopt` converts the board without touching the story files. Any script of yours that reads `board.md`
+must then handle its new tables.
 
 ## The Board
 
@@ -223,6 +224,9 @@ Story fields can be written `- **Status**: Done` or `- Status: Done`. The board 
 next to each story: its `Progress` field, or else what follows the status in parentheses, as in
 `Done (accepted on 2026-12-22)`. A story that serves the whole project can have `Cross-cutting` as its
 feature.
+
+Stories are sorted by ID. To put some first, give them a `Priority` number: the lowest comes first, in
+every column but Done. Leave gaps (10, 20, 30) so that a story can be inserted later.
 
 Only the part of `board.md` between the `storyforge:board` markers is generated:
 anything you write outside it is kept, and a board without markers is never overwritten.

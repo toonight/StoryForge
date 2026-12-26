@@ -15,7 +15,7 @@ Usage:
 A board.md without markers was written by hand and is never overwritten.
 --adopt converts it and keeps the original as board.legacy.md.
 --import does the same, after creating the stories and features that exist only
-in board.md and copying its progress notes into the story files.
+in board.md and copying its progress notes and priority order into the story files.
 
 Requires: Python 3.8+ (stdlib only, no pip dependencies)
 """
@@ -152,6 +152,17 @@ def _progress(text: str) -> str:
     return note[1:-1].strip() if re.fullmatch(r"\((?:[^()]|\([^()]*\))*\)", note) else note
 
 
+def _priority(text: str) -> int | None:
+    m = re.match(r"(\d+)[ \t]*(?:\(|$)", _meta(text, "Priority"))
+    return int(m.group(1)) if m else None
+
+
+def _by_priority(story: dict) -> tuple[bool, int, int]:
+    """Sort key: lowest priority number first, then by ID. Done stories only sort by ID."""
+    ranked = story["priority"] is not None and story["status"] != "Done"
+    return not ranked, story["priority"] if ranked else 0, _number(story["id"])
+
+
 def _number(item_id: str) -> int:
     return int(item_id.rsplit("-", 1)[1])
 
@@ -185,6 +196,8 @@ def load_story(path: Path) -> dict:
         "status": normalize_status(raw_status) or "Backlog",
         "raw_status": raw_status,
         "progress": _progress(text),
+        "priority": _priority(text),
+        "raw_priority": _meta(text, "Priority"),
         "created": _meta(text, "Created"),
         "depends_on": _refs("STORY", _meta(text, "Depends-On")),
         "github_ref": "" if _is_placeholder(github) else github,
@@ -268,7 +281,8 @@ def backlog_items(text: str) -> list[dict]:
 # --- Board ---
 
 def _load_items(kanban_dir: Path) -> tuple[list[dict], list[dict]]:
-    return ([load_story(f) for f in _item_files(kanban_dir / "stories", "STORY")],
+    stories = [load_story(f) for f in _item_files(kanban_dir / "stories", "STORY")]
+    return (sorted(stories, key=_by_priority),
             [load_feature(f) for f in _item_files(kanban_dir / "features", "FEAT")])
 
 
@@ -396,6 +410,8 @@ def _warnings(kanban_dir: Path, board: str, stories: list[dict], features: list[
     story_ids = {s["id"] for s in stories}
     feature_ids = {f["id"] for f in features}
     for s in stories:
+        if s["priority"] is None and not _is_placeholder(s["raw_priority"]):
+            warnings.append(f"{s['id']}: priority '{s['raw_priority']}' is not a whole number, so it is ignored.")
         refs = _refs("FEAT", s["feature"])
         if not refs and not re.search(CROSS_CUTTING, s["feature"], re.IGNORECASE):
             warnings.append(f"{s['id']}: no feature (FEAT-NNN, or Cross-cutting).")
@@ -494,8 +510,8 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def _add_progress(path: Path, note: str) -> bool:
-    """Add a Progress line below the status, leaving every other byte as it is."""
+def _add_field(path: Path, key: str, value: str) -> bool:
+    """Add a "Key: value" line below the status, leaving every other byte as it is."""
     try:
         text = path.read_bytes().decode("utf-8")
     except UnicodeDecodeError:
@@ -504,15 +520,23 @@ def _add_progress(path: Path, note: str) -> bool:
     m = _meta_line(unix, "Status")
     if not m:
         return False
-    label = re.sub("status", "Progress", unix[m.start():m.start(1)], flags=re.IGNORECASE).rstrip()
+    label = re.sub("status", key, unix[m.start():m.start(1)], flags=re.IGNORECASE).rstrip()
     lines = text.split("\n")
     number = unix.count("\n", 0, m.start(1))
     ending = "\r" if lines[number].endswith("\r") else ""
-    lines.insert(number + 1, f"{label} {note}{ending}")
+    lines.insert(number + 1, f"{label} {value}{ending}")
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_bytes("\n".join(lines).encode("utf-8"))
     os.replace(tmp, path)
     return True
+
+
+def _import_priorities(entries: dict[str, dict], stories: list[dict]) -> dict[str, int]:
+    """Number the Ready and Backlog stories in board order, unless that order is already by ID."""
+    columns = [[i for i, e in entries.items() if e["status"] == status] for status in ("Ready", "Backlog")]
+    if all(c == sorted(c, key=_number) for c in columns) or any(s["priority"] is not None for s in stories):
+        return {}
+    return {story_id: 10 * n for n, story_id in enumerate(columns[0] + columns[1], start=1)}
 
 
 def import_board(kanban_dir: Path) -> list[str]:
@@ -536,6 +560,7 @@ def import_board(kanban_dir: Path) -> list[str]:
 
     backlog = read_text(kanban_dir / "backlog.md")
     titles = {i["id"]: i["title"] for i in _load_initiatives(board, backlog, feature_files + stories)}
+    priorities = _import_priorities(entries, stories)
 
     def named(item_id: str, title: str) -> str:
         return f"{item_id} - {title}" if title else item_id
@@ -564,14 +589,18 @@ def import_board(kanban_dir: Path) -> list[str]:
             "Feature": ", ".join(named(f["id"], f["title"]) for f in refs) or entry["feature"],
             "Initiative": ", ".join(named(i, titles.get(i, "")) for i in inits),
             "Status": entry["status"], "Progress": entry["note"],
+            "Priority": str(priorities.get(story_id, "")),
         }, f"## Context\n\n{source}\n## Acceptance Criteria\n\n(To be written)\n")
         done.append(f"Created stories/{story_id}.md")
     for s in stories:
-        note = entries.get(s["id"], {}).get("note")
         path = kanban_dir / "stories" / s["file"]
-        if note and _is_placeholder(_meta(read_text(path), "Progress")):
-            done.append(f"Added a progress note to stories/{s['file']}" if _add_progress(path, note) else
-                        f"WARNING: {s['id']}: its note could not be added; it is in board.legacy.md")
+        text = read_text(path)
+        # Each field goes right below the status, so the last one added comes first
+        for key, value in (("Priority", str(priorities.get(s["id"], ""))),
+                           ("Progress", entries.get(s["id"], {}).get("note"))):
+            if value and _is_placeholder(_meta(text, key)):
+                done.append(f"Added {key} to stories/{s['file']}" if _add_field(path, key, value) else
+                            f"WARNING: {s['id']}: its {key} could not be added; see board.legacy.md")
     return done
 
 

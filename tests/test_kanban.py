@@ -189,6 +189,13 @@ class TestWarnings:
         story(project, 2, "In Progress")
         assert "STORY-001, STORY-002" in self.warnings(project)
 
+    @pytest.mark.parametrize("value, reported", [
+        ("High", True), ("1.5", True), ("10", False), ("10 (urgent)", False), ("(none)", False), ("", False)])
+    def test_priority_must_be_a_number(self, project, value, reported):
+        feature(project)
+        story(project, 1, Priority=value)
+        assert ("STORY-001: priority" in self.warnings(project)) is reported
+
     def test_stale_board(self, project):
         feature(project)
         story(project, 1)
@@ -228,6 +235,24 @@ class TestSync:
         assert "Progress" not in done[0]
         features = kanban.parse_table_rows(kanban.extract_section(board_text(project), "Features"))
         assert features[0]["Status"] == "In Progress (moved up)"
+
+    def test_priority_orders_every_column_but_done(self, project):
+        for number, priority in ((1, ""), (2, "20"), (3, "9"), (4, "High"), (5, "9 (urgent)")):
+            story(project, number, "Backlog", Priority=priority)
+            story(project, number + 10, "Done", Priority=priority)
+        kanban.sync_board(project / ".kanban")
+
+        def column(status):
+            rows = kanban.parse_table_rows(kanban.extract_section(board_text(project), status))
+            return [int(r["ID"][-3:]) for r in rows]
+
+        assert column("Backlog") == [3, 5, 2, 1, 4]
+        assert column("Done") == [11, 12, 13, 14, 15]
+        data = KanbanData(project)
+        data.load()
+        assert [int(s["id"][-3:]) for s in data.board_sections["Backlog"]] == [3, 5, 2, 1, 4]
+        web = [s["id"] for s in parse_board(project / ".kanban")["stories"] if s["status"] == "Backlog"]
+        assert [int(i[-3:]) for i in web] == [3, 5, 2, 1, 4]
 
     def test_is_idempotent(self, project):
         story(project, 1)
@@ -370,6 +395,39 @@ class TestImport:
         assert self.run(big, "--import") == 0
         assert path.read_bytes() == before
         assert "STORY-001" in capsys.readouterr().out
+
+    def order(self, project, status):
+        return [s["id"] for s in kanban.load_board(project / ".kanban")["stories"] if s["status"] == status]
+
+    def test_keeps_the_order_of_the_backlog(self, big):
+        text = ("# Mine\n\n### Ready\n\n- STORY-012 Next (FEAT-001)\n\n### Backlog\n\n- STORY-009 First (FEAT-001)\n"
+                "- STORY-001 Known story (FEAT-001) — a note\n- STORY-007 Last (FEAT-001)\n\n"
+                "### Done\n\n- STORY-011 B (FEAT-001)\n- STORY-010 A (FEAT-001)\n")
+        (big / ".kanban" / "board.md").write_text(text, encoding="utf-8")
+        path = big / ".kanban" / "stories" / "STORY-001.md"
+        before = path.read_bytes().replace(b"Review (since Monday)", b"Backlog")
+        path.write_bytes(before)
+        assert self.run(big, "--import") == 0
+        assert self.order(big, "Backlog") == ["STORY-009", "STORY-001", "STORY-007"]
+        assert self.order(big, "Done") == ["STORY-010", "STORY-011"]
+        priorities = {s["id"]: s["priority"] for s in kanban.load_board(big / ".kanban")["stories"]}
+        assert priorities == {"STORY-012": 10, "STORY-009": 20, "STORY-001": 30, "STORY-007": 40,
+                              "STORY-010": None, "STORY-011": None}
+        assert path.read_bytes() == before.replace(
+            b"- Status: Backlog\r\n", b"- Status: Backlog\r\n- Progress: a note\r\n- Priority: 30\r\n")
+
+    def test_adds_no_priority_when_the_order_is_already_by_id(self, big):
+        self.run(big, "--import")
+        assert all(s["priority"] is None for s in kanban.load_board(big / ".kanban")["stories"])
+
+    def test_adds_no_priority_when_the_files_already_have_some(self, big):
+        path = story(big, 9, Priority="5")
+        before = path.read_bytes()
+        text = "# Mine\n\n### Backlog\n\n- STORY-009 Example (FEAT-001)\n- STORY-001 Known story (FEAT-001)\n"
+        (big / ".kanban" / "board.md").write_text(text, encoding="utf-8")
+        assert self.run(big, "--import") == 0
+        assert path.read_bytes() == before
+        assert b"Priority" not in (big / ".kanban" / "stories" / "STORY-001.md").read_bytes()
 
     def test_changes_nothing_when_an_item_has_no_entry(self, big, capsys):
         text = HAND_WRITTEN.replace("just a note", "wait for STORY-050")

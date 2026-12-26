@@ -10,6 +10,8 @@ When editing files under .kanban/:
 - Use sequential IDs: STORY-NNN, DECISION-NNN, INIT-NNN, FEAT-NNN
 - Story status must be one of: Backlog, Ready, In Progress, Review, Done. A note may
   follow in parentheses; the board shows it, or the Progress field if there is one
+- Stories are listed by ID; an optional Priority number (lowest first) puts them ahead.
+  Leave gaps (10, 20, 30)
 - A Story's status lives in its own file. Never edit board.md between the
   storyforge:board markers: it is regenerated from the Story and Feature files
 - To refresh the board or look for inconsistencies, run

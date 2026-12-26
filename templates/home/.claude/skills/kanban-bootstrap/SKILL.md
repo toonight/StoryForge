@@ -141,6 +141,7 @@ the part that StoryForge generates.
 - **Initiative**: INIT-NNN - Initiative Name
 - **Status**: Backlog | Ready | In Progress | Review | Done
 - **Progress**: (none) | One line shown on the board
+- **Priority**: (none) | Whole number, lowest first on the board
 - **Created**: YYYY-MM-DD
 - **Depends-On**: (none) | STORY-NNN, STORY-NNN
 - **GitHub**: (none) | #issue-number | PR #pr-number

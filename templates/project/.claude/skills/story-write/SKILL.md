@@ -37,6 +37,7 @@ Create a new StoryForge Story file with all required fields.
 - **Initiative**: INIT-NNN - (Initiative Name)
 - **Status**: Backlog
 - **Progress**: (none, or one line shown on the board)
+- **Priority**: (none, or a whole number: lowest first on the board)
 - **Created**: (Today's date)
 - **Depends-On**: (none, or STORY-NNN, STORY-NNN)
 - **GitHub**: (none, or #issue-number, PR #pr-number)

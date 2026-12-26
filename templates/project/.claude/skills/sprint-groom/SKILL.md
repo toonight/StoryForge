@@ -38,7 +38,7 @@ Plan or review the current sprint by managing the sprint backlog.
 4. Ask if any adjustments are needed:
    - Add Stories from backlog
    - Remove Stories that won't fit
-   - Re-prioritize remaining work
+   - Re-prioritize remaining work: set the `Priority` number in the Story files (lowest first)
 
 ### Sprint Completion
 

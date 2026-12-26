@@ -21,6 +21,8 @@ If you installed an earlier version, re-run the installer and `bootstrap_project
 - `sync --import` also creates the stories and features that exist only in a hand-written board, notes included
 - Fields without bold (`- Status: Done`) and notes after a status (`Done (accepted)`) are understood
 - The board shows a progress note per story; stories can be `Cross-cutting` instead of having a feature
+- An optional `Priority` number orders the stories of a column; `sync --import` sets it from the order of a
+  hand-written board
 - After an edit, the hook only reports problems with the story or feature that changed
 - The dashboard and web UI share one parser and always show the same state
 - Fixed: the story template counted as a story in progress; table rows with an empty cell were dropped;
