@@ -5,6 +5,7 @@ Verifies monitoring script parsing, hashing, and reporting logic.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -138,6 +139,13 @@ class TestDocPages:
 
     def test_at_least_14_pages(self):
         assert len(DOC_PAGES) >= 14
+
+    @pytest.mark.parametrize("path", [
+        "docs/upstream/doc-index.md", "scripts/sync_upstream_docs.sh", "scripts/sync_upstream_docs.ps1"])
+    def test_every_page_list_is_the_same(self, path):
+        text = (REPO_ROOT / path).read_text(encoding="utf-8")
+        assert set(re.findall(r"https://code\.claude\.com/docs/en/[\w-]+", text)) == {
+            info["url"] for info in DOC_PAGES.values()}
 
     def test_critical_pages_present(self):
         page_names = {info["name"] for info in DOC_PAGES.values()}

@@ -252,13 +252,11 @@ class TestStoryForgeConfigAudit:
             "hooks": {
                 "PreToolUse": [{
                     "matcher": "Bash",
-                    "hooks": [{"type": "command", "command": "echo blocked >&2; exit 2"}]
+                    "hooks": [{"type": "command", "command": "case \"$(cat)\" in *'| bash'*) exit 2 ;; esac"}]
                 }]
             }
         }))
-        findings = audit_storyforge_config(tmp_path)
-        assert not any("PreToolUse" in f.title for f in findings)
-        assert not any("Unsafe command" in f.title for f in findings)
+        assert audit_storyforge_config(tmp_path) == []
 
     def test_storyforge_repo_has_no_critical(self):
         """The StoryForge repo itself must pass its own security audit."""

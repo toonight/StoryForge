@@ -318,7 +318,7 @@ See [anthropic-source-map.md](docs/anthropic-source-map.md) for the full mapping
 | [Operating Model](docs/operating-model.md) | Work hierarchy, Kanban states, done criteria, anti-drift rules |
 | [Source of Truth Policy](docs/source-of-truth-policy.md) | Authority levels, classification system |
 | [Anthropic Source Map](docs/anthropic-source-map.md) | Every capability mapped to its official Anthropic source |
-| [Upstream Doc Index](docs/upstream/doc-index.md) | 15 Anthropic doc pages with verification dates |
+| [Upstream Doc Index](docs/upstream/doc-index.md) | 16 Anthropic doc pages with verification dates |
 | [Release Watch](docs/upstream/release-watch.md) | Upstream change tracking and impact classification |
 | [Adaptation Process](docs/upstream/changelog-adaptation-process.md) | How StoryForge adapts to Claude Code updates |
 

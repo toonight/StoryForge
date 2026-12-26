@@ -2,9 +2,12 @@
 
 import json
 import re
+import shutil
 import socket
+import subprocess
 import sys
 import threading
+import urllib.error
 import urllib.request
 
 import pytest
@@ -67,6 +70,48 @@ def test_title_cannot_break_out_of_the_script(tmp_path, serve):
     assert "<script>alert(1)" not in page
     data = re.search(r"const DATA = (.*);\n", page).group(1)
     assert json.loads(data)["stories"][0]["title"] == "</script><script>alert(1)</script>"
+
+
+def test_refuses_foreign_host_names(tmp_path, serve):
+    """A web page could otherwise read the board through DNS rebinding."""
+    server, url = serve(make_project(tmp_path))
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        get(urllib.request.Request(url + "/api/board", headers={"Host": f"attacker.example:{server.server_port}"}))
+    assert refused.value.code == 403
+    assert get(urllib.request.Request(url, headers={"Host": f"localhost:{server.server_port}"}))
+
+
+def test_finds_the_running_instance_despite_a_proxy(tmp_path, serve, monkeypatch):
+    kanban_dir = make_project(tmp_path)
+    _, url = serve(kanban_dir)
+    for name in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    assert any(webui._is_same_project(url, kanban_dir) for _ in range(4))
+
+
+def test_port_zero_picks_a_free_port(tmp_path, monkeypatch):
+    make_project(tmp_path)
+    asked = []
+
+    def open_server(kanban_dir, port, explicit):
+        asked.append((port, explicit))
+        return None, "http://127.0.0.1:1"
+
+    monkeypatch.setattr(webui, "open_server", open_server)
+    monkeypatch.setattr(sys, "argv", ["kanban_webui.py", str(tmp_path), "--port", "0", "--no-browser"])
+    webui.main()
+    assert asked == [(0, True)]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not available")
+def test_features_do_not_claim_stories_of_a_longer_id():
+    source = (REPO_ROOT / "scripts" / "kanban_webui.py").read_text(encoding="utf-8")
+    line = re.search(r"const stories = DATA\.stories\.filter\(.*\);", source).group(0)
+    script = ('const DATA = {stories: [{feature: "FEAT-10 - Billing"}, {feature: "FEAT-1 - Core"}]};'
+              'const f = {id: "FEAT-1"};' + line + "console.log(stories.map(s => s.feature).join())")
+    result = subprocess.run(["node", "-e", script], capture_output=True, check=True)
+    assert result.stdout.decode().strip() == "FEAT-1 - Core"
 
 
 def test_same_project_reuses_the_running_instance(tmp_path, serve):

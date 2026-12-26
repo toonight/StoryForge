@@ -44,8 +44,14 @@ _UNMARKED_BLOCK = re.compile(
     r".*?^Claude Code features\.\n?", re.DOTALL | re.MULTILINE)
 
 
+# Texts found in the hooks of every release, and not merely in a path to StoryForge.
+_STORYFORGE_HOOK = re.compile(
+    r"StoryForge(?:: | reminder: | bell; | safety hooks')"
+    r"|'BLOCKED: (?:force push|hard reset) requires explicit approval . remove this hook to proceed'")
+
+
 def _is_storyforge_hook(hook):
-    return "storyforge" in hook.get("command", "").lower()
+    return _STORYFORGE_HOOK.search(hook.get("command", "")) is not None
 
 
 def merge_settings(existing, template):
@@ -142,4 +148,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

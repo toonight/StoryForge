@@ -38,11 +38,12 @@ if (-not (Test-Path $DocIndex)) {
 }
 
 $Docs = @(
-    @{Name="CLAUDE.md"; Url="https://code.claude.com/docs/en/claude-md"},
+    @{Name="Memory & CLAUDE.md"; Url="https://code.claude.com/docs/en/memory"},
     @{Name="Subagents"; Url="https://code.claude.com/docs/en/sub-agents"},
     @{Name="Hooks"; Url="https://code.claude.com/docs/en/hooks"},
     @{Name="Skills"; Url="https://code.claude.com/docs/en/skills"},
     @{Name="Settings"; Url="https://code.claude.com/docs/en/settings"},
+    @{Name="Settings Reference"; Url="https://code.claude.com/docs/en/settings-reference"},
     @{Name="CLI Reference"; Url="https://code.claude.com/docs/en/cli-reference"},
     @{Name="Permission Modes"; Url="https://code.claude.com/docs/en/permission-modes"},
     @{Name="Permissions"; Url="https://code.claude.com/docs/en/permissions"},
@@ -51,7 +52,8 @@ $Docs = @(
     @{Name="Headless Mode"; Url="https://code.claude.com/docs/en/headless"},
     @{Name="GitHub Actions"; Url="https://code.claude.com/docs/en/github-actions"},
     @{Name="Agent Teams"; Url="https://code.claude.com/docs/en/agent-teams"},
-    @{Name="MCP"; Url="https://code.claude.com/docs/en/mcp"}
+    @{Name="MCP"; Url="https://code.claude.com/docs/en/mcp"},
+    @{Name="Scheduled Tasks"; Url="https://code.claude.com/docs/en/scheduled-tasks"}
 )
 
 $Reachable = 0

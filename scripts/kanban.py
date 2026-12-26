@@ -56,12 +56,17 @@ def _cells(line: str) -> list[str]:
 
 def parse_table_rows(text: str) -> list[dict[str, str]]:
     """Parse the first markdown table into a list of dicts. Empty cells are kept."""
-    lines = [line for line in text.splitlines() if line.strip().startswith("|")]
-    if len(lines) < 2 or not all(re.match(r"^:?-+:?$", c) for c in _cells(lines[1])):
+    lines = [line.strip() for line in text.splitlines()]
+    start = next((i for i, (line, below) in enumerate(zip(lines, lines[1:]))
+                  if line.startswith("|") and below.startswith("|")
+                  and all(re.match(r"^:?-+:?$", c) for c in _cells(below))), None)
+    if start is None:
         return []
-    headers = _cells(lines[0])
+    headers = _cells(lines[start])
     rows = []
-    for line in lines[2:]:
+    for line in lines[start + 2:]:
+        if not line.startswith("|"):
+            break
         cells = _cells(line)
         cells += [""] * (len(headers) - len(cells))
         rows.append(dict(zip(headers, cells)))
@@ -139,7 +144,8 @@ def load_story(path: Path) -> dict:
     """Parse a STORY-NNN.md file."""
     text = read_text(path)
     raw_status = _meta(text, "Status")
-    criteria_text = extract_section(text, "Acceptance Criteria") or text
+    has_section = re.search(r"^#{2,3}[ \t]+Acceptance Criteria[ \t]*$", text, re.MULTILINE | re.IGNORECASE)
+    criteria_text = extract_section(text, "Acceptance Criteria") if has_section else text
     criteria = [{"text": label.strip(), "done": mark != " "} for mark, label in
                 re.findall(r"^\s*[-*] \[([ xX])\][ \t]*(.*)$", criteria_text, re.MULTILINE)]
     github = _meta(text, "GitHub")
@@ -306,6 +312,14 @@ def _has_markers(board: str) -> bool:
     return BOARD_START in board and BOARD_END in board.split(BOARD_START, 1)[1]
 
 
+def _status_conflicts(board: str, stories: list[dict]) -> list[str]:
+    """Return stories whose column in a hand-written board differs from their file."""
+    by_id = {s["id"]: s["status"] for s in stories}
+    return [f"{story_id} is {status} in board.md but {by_id[story_id]} in its file."
+            for story_id, status in _manual_statuses(board).items()
+            if by_id.get(story_id, status) != status]
+
+
 def _warnings(kanban_dir: Path, board: str, stories: list[dict], features: list[dict]) -> list[str]:
     warnings = []
     for item in stories + features:
@@ -340,11 +354,7 @@ def _warnings(kanban_dir: Path, board: str, stories: list[dict], features: list[
                          ("features", missing_features(kanban_dir))):
         if refs:
             warnings.append(f"board.md names {', '.join(refs)}, with no file in {folder}/.")
-    by_id = {s["id"]: s["status"] for s in stories}
-    for story_id, status in _manual_statuses(board).items():
-        if by_id.get(story_id, status) != status:
-            warnings.append(f"{story_id} is {status} in board.md but {by_id[story_id]} in its file.")
-    return warnings
+    return warnings + _status_conflicts(board, stories)
 
 
 def load_board(kanban_dir: Path) -> dict:
@@ -477,13 +487,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "hook":
         _hook(kanban_dir)
         return 0
+    conflicts = []
     if args.command == "sync":
+        board = read_text(kanban_dir / "board.md")
+        if args.adopt and not _has_markers(board):
+            conflicts = _status_conflicts(board, _load_items(kanban_dir)[0])
         try:
             changed = sync_board(kanban_dir, adopt=args.adopt)
         except (ManualBoard, ValueError) as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
         print("board.md updated." if changed else "board.md is up to date.")
+        for conflict in conflicts:
+            print(f"WARNING: {conflict} The file was used; the old board is in board.legacy.md.")
 
     warnings = load_board(kanban_dir)["warnings"]
     for warning in warnings:

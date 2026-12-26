@@ -3,6 +3,7 @@
 import json
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -55,6 +56,17 @@ class TestMergeSettings:
         assert len(merged["hooks"]["Stop"]) == 1
         assert "reminder: x" not in json.dumps(merged["hooks"])
 
+    def test_keeps_user_hooks_that_mention_storyforge(self):
+        mine = ["python .claude/storyforge/security_audit.py .", "/c/dev/StoryForge/my-check.sh"]
+        settings = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": c} for c in mine]}]}}
+        merged = merge_settings(settings, load_json(PROJECT_SETTINGS))
+        assert [h["command"] for h in merged["hooks"]["Stop"][0]["hooks"]] == mine
+
+    def test_removes_hooks_of_the_first_release(self):
+        old = "echo 'BLOCKED: force push requires explicit approval \u2014 remove this hook to proceed' >&2; exit 2"
+        settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": old}]}]}}
+        assert "PreToolUse" not in merge_settings(settings, load_json(PROJECT_SETTINGS))["hooks"]
+
     @pytest.mark.parametrize("template", [HOME_SETTINGS, PROJECT_SETTINGS], ids=["home", "project"])
     def test_is_idempotent(self, template):
         once = merge_settings(OLD_STORYFORGE, load_json(template))
@@ -94,6 +106,16 @@ class TestCommandLine:
         assert main(["settings", str(HOME_SETTINGS), str(target), "--backup-dir", str(tmp_path / "b")]) == 0
         assert load_json(tmp_path / "b" / "settings.json") == {"model": "opus"}
         assert load_json(target)["model"] == "opus"
+
+    def test_path_outside_the_console_encoding(self, tmp_path):
+        target = tmp_path / "settings.json"
+        target.write_text('{"model": "opus"}', encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "merge_config.py"), "settings", str(HOME_SETTINGS),
+             str(target), "--backup-dir", str(tmp_path / "\u65e5\u672c")],
+            capture_output=True, env=dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0"))
+        assert result.returncode == 0, result.stderr
+        assert "permissions" in load_json(target)
 
     @pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
     @pytest.mark.parametrize("mode", [0o600, 0o644])

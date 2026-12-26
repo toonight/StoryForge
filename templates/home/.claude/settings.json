@@ -48,10 +48,19 @@
       "PowerShell(git push * -f*)",
       "PowerShell(git push * +*)",
       "PowerShell(git reset *--hard*)",
-      "PowerShell(Invoke-Expression)",
+      "PowerShell(Invoke-Expression *)",
+      "PowerShell(Remove-Item ~ *)",
       "PowerShell(Remove-Item * ~)",
+      "PowerShell(Remove-Item * ~ *)",
+      "PowerShell(Remove-Item $HOME *)",
       "PowerShell(Remove-Item * $HOME)",
-      "PowerShell(Remove-Item * C:/)"
+      "PowerShell(Remove-Item * $HOME *)",
+      "PowerShell(Remove-Item C:/ *)",
+      "PowerShell(Remove-Item * C:/)",
+      "PowerShell(Remove-Item * C:/ *)",
+      "PowerShell(Remove-Item C:\\ *)",
+      "PowerShell(Remove-Item * C:\\\\)",
+      "PowerShell(Remove-Item * C:\\ *)"
     ]
   }
 }

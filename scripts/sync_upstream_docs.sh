@@ -36,6 +36,7 @@ DOCS=(
     "Hooks|https://code.claude.com/docs/en/hooks"
     "Skills|https://code.claude.com/docs/en/skills"
     "Settings|https://code.claude.com/docs/en/settings"
+    "Settings Reference|https://code.claude.com/docs/en/settings-reference"
     "CLI Reference|https://code.claude.com/docs/en/cli-reference"
     "Permission Modes|https://code.claude.com/docs/en/permission-modes"
     "Permissions|https://code.claude.com/docs/en/permissions"
@@ -45,6 +46,7 @@ DOCS=(
     "GitHub Actions|https://code.claude.com/docs/en/github-actions"
     "Agent Teams|https://code.claude.com/docs/en/agent-teams"
     "MCP|https://code.claude.com/docs/en/mcp"
+    "Scheduled Tasks|https://code.claude.com/docs/en/scheduled-tasks"
 )
 
 REACHABLE=0

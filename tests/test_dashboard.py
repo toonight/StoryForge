@@ -213,12 +213,13 @@ class TestVelocity:
         # StoryForge has completed sprints in sprint.md
         assert hasattr(data, "completed_sprints")
 
-    def test_velocity_parses_completed_sprints(self):
-        data = KanbanData(REPO_ROOT / "examples" / "sample-project")
+    def test_velocity_parses_completed_sprints(self, tmp_path):
+        (tmp_path / ".kanban").mkdir()
+        (tmp_path / ".kanban" / "sprint.md").write_text(
+            "## Completed Sprints\n\n### Sprint 1 - A\n\nResult: 7/8 stories completed\n", encoding="utf-8")
+        data = KanbanData(tmp_path)
         data.load()
-        # Sprint 1 has a "Result: 8/8" line
-        if data.completed_sprints:
-            assert data.completed_sprints[0]["done"] > 0
+        assert [(s["done"], s["total"]) for s in data.completed_sprints] == [(7, 8)]
 
     def test_velocity_render_no_crash(self):
         from dashboard import Colors

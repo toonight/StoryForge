@@ -32,10 +32,10 @@ def find_bash():
     return None
 
 
-def run_hook_command(command, cwd, stdin=""):
+def run_hook_command(command, cwd, stdin="", project_dir=None):
     """Run a hook the way Claude Code does: Git Bash on Windows, sh elsewhere."""
     shell = find_bash() if sys.platform == "win32" else "sh"
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=Path(cwd).as_posix())
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=Path(project_dir or cwd).as_posix())
     return subprocess.run([shell, "-c", command], cwd=cwd, input=stdin.encode("utf-8"),
                           capture_output=True, env=env, timeout=300)
 
@@ -78,7 +78,7 @@ def rule_matches(rule, tool, command):
     m = re.match(r"^(\w+)\((.*)\)$", rule, re.DOTALL)
     if not m or m.group(1) != tool:
         return False
-    pattern = m.group(2)
+    pattern = m.group(2).replace("\\\\", "\\")  # a doubled backslash is a literal one
     regex = ".*".join(re.escape(p) for p in pattern.split("*"))
     if pattern.endswith(" *") and pattern.count("*") == 1:
         regex = re.escape(pattern[:-2]) + r"(?: .*)?"

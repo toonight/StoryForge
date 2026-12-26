@@ -232,11 +232,11 @@ Deny rules for the Bash and PowerShell tools block:
 
 | Pattern | Risk |
 |---|---|
-| Deleting `/`, `~`, `$HOME` | System destruction |
+| Deleting `/`, `~`, `$HOME` (and `C:\` in PowerShell) | System destruction |
 | `git push` with `--force`, `-f` or `+ref` | History rewrite |
 | `git reset --hard` | Data loss |
 | `chmod 777` | Insecure permissions |
-| Piping into `bash`, `sh`, `Invoke-Expression` | Arbitrary code execution |
+| Piping into `bash` or `sh`; any `Invoke-Expression` | Arbitrary code execution |
 
 `tests/test_guardrails.py` lists the commands that must and must not be blocked.
 `tests/test_guardrails_e2e.py` checks them against a real Claude Code session.

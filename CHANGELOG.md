@@ -10,11 +10,14 @@ If you installed an earlier version, re-run the installer and `bootstrap_project
   harmless commands such as `rm -rf /tmp/build`
 - `Write(path)` rules are never matched by Claude Code. Removed; `Edit(path)` covers writes
 - All guardrails are now permission deny rules, for both Bash and PowerShell
+- PowerShell rules cover `C:\`, a path given before the flags, and every use of `Invoke-Expression`
+- The web UI only answers requests addressed to `localhost` or `127.0.0.1`
 - `/security-audit` reports deny rules and hook filters that never match
 
 ### Kanban
 - Story files are the single source of truth; `board.md` is generated from them (`kanban.py sync`, run by a hook)
-- `kanban.py check` reports inconsistencies; `sync --adopt` converts a hand-written board and keeps the original
+- `kanban.py check` reports inconsistencies; `sync --adopt` converts a hand-written board and keeps the original and
+  reports statuses that differ
 - The dashboard and web UI share one parser and always show the same state
 - Fixed: the story template counted as a story in progress; table rows with an empty cell were dropped;
   values containing a colon were truncated; the web UI never showed sprint, backlog or initiatives

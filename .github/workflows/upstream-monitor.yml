@@ -93,7 +93,7 @@ jobs:
         run: |
           echo "### Upstream Monitor - No Changes" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "All ${{ steps.monitor.outputs.unreachable_count == '0' && '15' || '?' }} documentation pages checked." >> $GITHUB_STEP_SUMMARY
+          echo "All ${{ steps.monitor.outputs.unreachable_count == '0' && '16' || '?' }} documentation pages checked." >> $GITHUB_STEP_SUMMARY
           echo "No content changes detected. StoryForge is up to date." >> $GITHUB_STEP_SUMMARY
 
       - name: Summary (changes detected)

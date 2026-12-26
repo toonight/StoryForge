@@ -644,7 +644,7 @@ function renderFeatures() {
     html += '<div class="feature-grid">';
     init.features.forEach(f => {
       const statusCls = f.status.toLowerCase().replace(/[^a-z]/g, '');
-      const stories = DATA.stories.filter(s => s.feature.includes(f.id));
+      const stories = DATA.stories.filter(s => (s.feature.match(/\bFEAT-\d+\b/g) || []).includes(f.id));
       const doneStories = stories.filter(s => s.status.toLowerCase() === 'done').length;
       const ff = fileById[f.id];
       const goal = ff && ff.goal ? ff.goal : '';
@@ -838,6 +838,11 @@ class KanbanHandler(http.server.BaseHTTPRequestHandler):
     server: KanbanServer
 
     def do_GET(self):
+        # Otherwise a web page could read the board by pointing its own domain here (DNS rebinding)
+        if self.headers.get("Host", "").rsplit(":", 1)[0].lower() not in ("127.0.0.1", "localhost"):
+            self.send_response(403)
+            self.end_headers()
+            return
         if self.path in ("/", "/index.html"):
             page = HTML_TEMPLATE.replace("__BOARD_DATA__", _embed_json(parse_board(self.server.kanban_dir)))
             self._reply("text/html; charset=utf-8", page)
@@ -862,7 +867,8 @@ class KanbanHandler(http.server.BaseHTTPRequestHandler):
 def _is_same_project(url: str, kanban_dir: Path) -> bool:
     """Check whether the server at url already shows this project."""
     try:
-        with urllib.request.urlopen(url + "/api/board", timeout=2) as response:
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with direct.open(url + "/api/board", timeout=2) as response:
             return response.headers.get(PROJECT_HEADER) == _project_key(kanban_dir)
     except Exception:  # whatever answers on that port may not speak HTTP
         return False
@@ -904,10 +910,11 @@ def main():
         print("Run this from a StoryForge-managed project root.")
         sys.exit(1)
 
+    port = DEFAULT_PORT if args.port is None else args.port
     try:
-        server, url = open_server(kanban_dir, args.port or DEFAULT_PORT, explicit=args.port is not None)
+        server, url = open_server(kanban_dir, port, explicit=args.port is not None)
     except OSError as e:
-        print(f"Error: Could not use port {args.port or DEFAULT_PORT}: {e}")
+        print(f"Error: Could not use port {port}: {e}")
         print("Another program is using it. Try --port <other_port>.")
         sys.exit(1)
 

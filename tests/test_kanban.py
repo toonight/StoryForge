@@ -54,6 +54,10 @@ class TestParsing:
         rows = kanban.parse_table_rows("| ID | Title |\n| :--- | ---: |\n| A | a --- b |\n| B | x \\| y |\n")
         assert [r["Title"] for r in rows] == ["a --- b", "x | y"]
 
+    def test_only_the_first_table_is_read(self):
+        text = "| stray\n\n| ID |\n|---|\n| A |\n\nText\n\n| Other |\n|---|\n| B |\n"
+        assert kanban.parse_table_rows(text) == [{"ID": "A"}]
+
     def test_metadata_keeps_colons(self, project):
         path = story(project, 1, title="API: core", Feature="FEAT-001 - API: core")
         data = kanban.load_story(path)
@@ -68,6 +72,11 @@ class TestParsing:
     def test_criteria_come_from_their_section_only(self, project):
         data = kanban.load_story(story(project, 1))
         assert (data["criteria_done"], data["criteria_total"]) == (1, 2)
+
+    def test_empty_criteria_section_has_no_criteria(self, project):
+        path = story(project, 1)
+        path.write_text(path.read_text(encoding="utf-8").replace("- [x] One\n- [ ] Two\n", ""), encoding="utf-8")
+        assert kanban.load_story(path)["criteria_total"] == 0
 
     @pytest.mark.parametrize("raw,expected", [
         ("In Progress", "In Progress"), ("in-progress", "In Progress"), ("DONE", "Done"),
@@ -202,6 +211,13 @@ class TestSync:
         assert (project / ".kanban" / "board.legacy.md").read_text(encoding="utf-8") == "# Mine\n\nprecious\n"
         assert board_text(project).startswith("# Mine\n")
         assert "STORY-001" in board_text(project)
+
+    def test_adopt_reports_statuses_that_the_files_contradict(self, project, capsys):
+        story(project, 1, "In Progress")
+        (project / ".kanban" / "board.md").write_text(
+            "# Mine\n\n### Done\n\n- STORY-001: Example\n", encoding="utf-8")
+        assert kanban.main(["sync", "--adopt", str(project)]) == 0
+        assert "STORY-001 is Done in board.md but In Progress in its file" in capsys.readouterr().out
 
     def test_adopt_refuses_to_lose_stories_without_a_file(self, project, capsys):
         old = "# Mine\n\n### Backlog\n\n- STORY-007: only here\n"
