@@ -51,12 +51,25 @@ Never start implementation without an active Story.
 - Story scope is fixed once In Progress — re-plan if scope must change
 - Do not add features, refactor, or "improve" beyond what the Story requires
 
+### Ask First
+
+Get the user's approval before any action that:
+- deletes data that cannot be restored
+- sends a message, or publishes something
+- spends money
+- changes who has access
+- changes production in a way that cannot be undone
+
+An approval covers the action it was given for, not the next one.
+
 ### Done Criteria
 
 Work is not Done unless:
 - Implementation is complete per acceptance criteria
 - Tests are added or updated where applicable
 - Validation was run
+- A high-risk Story (`Risk: High`) was reviewed by an agent that did not write it, and
+  its `Reviewed` field says when, by whom and with what result
 - Security audit run with no CRITICAL/HIGH findings (per sprint or release)
 - Documentation was updated if needed
 - `.kanban/` artifacts were updated (story status, changelog)
@@ -83,6 +96,9 @@ The `.kanban/` directory contains:
 
 At the start of every session:
 1. Check `.kanban/board.md` for active work
-2. Read the active Story if one exists
+2. Read the active Story if one exists, starting with its Handover section
 3. Confirm scope before starting implementation
 4. If no planning exists, create it first
+
+When work stops before the Story is Done, update its Handover section: what is finished,
+what was checked and how, what is still open.

@@ -6,6 +6,7 @@ Verifies that all expected template files exist and have required content.
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -197,6 +198,52 @@ class TestProjectTemplateStructure:
         ]
         for section in required_sections:
             assert section in content, f"Story template missing section: {section}"
+
+
+class TestCopiesAgree:
+    """The story format and the delivery rules are written in several places."""
+
+    STORY_TEMPLATE = PROJECT_TEMPLATE / ".kanban" / "stories" / "STORY-TEMPLATE.md"
+    COPIES = [
+        PROJECT_TEMPLATE / ".claude" / "skills" / "story-write" / "SKILL.md",
+        REPO_ROOT / "templates" / "home" / ".claude" / "agents" / "planner.md",
+        REPO_ROOT / "templates" / "home" / ".claude" / "skills" / "kanban-bootstrap" / "SKILL.md",
+    ]
+
+    @staticmethod
+    def outline(text):
+        """Field names and section titles, in order."""
+        return re.findall(r"^(?:- \*\*(.+?)\*\*:|## (.+))", text, re.MULTILINE)
+
+    @pytest.mark.parametrize("path", COPIES, ids=lambda p: p.parent.name + "/" + p.name)
+    def test_story_format(self, path):
+        block = re.search(r"```markdown\n(# STORY-NNN.*?)```", path.read_text(encoding="utf-8"), re.DOTALL)
+        assert self.outline(block.group(1)) == self.outline(self.STORY_TEMPLATE.read_text(encoding="utf-8"))
+
+    def test_story_format_covers_risk_review_and_handover(self):
+        names = {a or b for a, b in self.outline(self.STORY_TEMPLATE.read_text(encoding="utf-8"))}
+        assert {"Risk", "Reviewed", "Handover"} <= names
+
+    def test_sample_project_has_the_current_delivery_rules(self):
+        rules = [path.read_text(encoding="utf-8").split("## StoryForge Delivery Rules")[1]
+                 for path in (PROJECT_TEMPLATE / ".claude" / "CLAUDE.md",
+                              REPO_ROOT / "examples" / "sample-project" / ".claude" / "CLAUDE.md")]
+        assert rules[0] == rules[1]
+
+    def test_project_rules_say_what_needs_approval(self):
+        content = (PROJECT_TEMPLATE / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
+        section = content.split("### Ask First")[1].split("\n### ")[0].lower()
+        for topic in ("delete", "send", "money", "access", "production"):
+            assert topic in section, f"Ask First does not mention: {topic}"
+
+    @pytest.mark.parametrize("path", [
+        PROJECT_TEMPLATE / ".claude" / "CLAUDE.md",
+        PROJECT_TEMPLATE / ".claude" / "rules" / "storyforge-delivery.md",
+        REPO_ROOT / "docs" / "operating-model.md"], ids=lambda p: p.name)
+    def test_rules_cover_review_and_handover(self, path):
+        content = path.read_text(encoding="utf-8")
+        assert "high-risk" in content.lower()
+        assert "Handover" in content
 
 
 class TestDocumentation:

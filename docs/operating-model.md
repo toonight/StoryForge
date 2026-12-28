@@ -62,10 +62,25 @@ Work cannot be marked Done unless ALL of the following are true:
 2. Tests are added or updated where applicable
 3. Validation was run (scripts, manual checks)
 4. Security audit run with no CRITICAL or HIGH findings (per sprint or release)
-5. Documentation was updated if needed
-6. Kanban artifacts were updated (story status, changelog)
-7. Follow-ups and risks were captured in backlog
-8. Decision records were created for architectural choices
+5. A high-risk Story was reviewed by an agent that did not write it (see below)
+6. Documentation was updated if needed
+7. Kanban artifacts were updated (story status, changelog)
+8. Follow-ups and risks were captured in backlog
+9. Decision records were created for architectural choices
+
+### High-Risk Stories
+
+A Story is high-risk (`Risk: High`) if a mistake could lose data or money, open access,
+expose secrets or personal data, or break production. The `reviewer` agent or a fresh
+session reviews it, and its `Reviewed` field records the date, the reviewer and the
+result. Other Stories do not need this: an independent review takes time.
+
+## Actions That Need Approval
+
+The user approves, each time, any action that deletes data that cannot be restored, sends
+or publishes something, spends money, changes who has access, or changes production in a
+way that cannot be undone. This is an instruction to the agent; only the permission deny
+rules are enforced.
 
 ## Execution Sequence
 
@@ -99,6 +114,8 @@ Every significant piece of work follows this sequence:
 - Update changelog.md
 - Record decisions in decisions.md if applicable
 - Add follow-ups to backlog.md
+- If work stops before Done, update the Story's Handover section: what is finished, what
+  was checked and how, what is still open. The next session starts from it
 
 ## Anti-Scope-Drift Rules
 

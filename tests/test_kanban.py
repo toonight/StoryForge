@@ -304,6 +304,80 @@ class TestSync:
         assert kanban.main(["check", str(project)]) == 1
 
 
+class TestPlanContradictions:
+    """What the story files say together, although each of them is valid on its own."""
+
+    def warnings(self, project):
+        feature(project)
+        kanban.sync_board(project / ".kanban")
+        return kanban.load_board(project / ".kanban")["warnings"]
+
+    def test_reports_each_dependency_loop_once(self, project):
+        story(project, 1, Depends_On="STORY-003, STORY-006")
+        story(project, 2, Depends_On="STORY-001")
+        story(project, 3, Depends_On="STORY-002")
+        story(project, 4, Depends_On="STORY-005")
+        story(project, 5, Depends_On="STORY-004")
+        story(project, 6)
+        story(project, 7, Depends_On="STORY-001")
+        assert self.warnings(project) == [
+            "Stories wait for each other in a loop: STORY-001 -> STORY-003 -> STORY-002 -> STORY-001.",
+            "Stories wait for each other in a loop: STORY-004 -> STORY-005 -> STORY-004."]
+
+    def test_reports_a_story_that_depends_on_itself(self, project):
+        story(project, 1, Depends_On="STORY-001")
+        assert self.warnings(project) == ["Stories wait for each other in a loop: STORY-001 -> STORY-001."]
+
+    def test_shared_dependencies_are_not_a_loop(self, project):
+        story(project, 1, Depends_On="STORY-002, STORY-003")
+        story(project, 2, Depends_On="STORY-004")
+        story(project, 3, Depends_On="STORY-004")
+        story(project, 4)
+        assert self.warnings(project) == []
+
+    def test_a_done_story_blocks_nothing(self, project):
+        story(project, 1, "Done")
+        story(project, 2, Depends_On="STORY-001")
+        assert self.warnings(project) == []
+
+    def test_a_long_chain_is_handled(self):
+        stories = [{"id": f"STORY-{n:03d}", "status": "Ready", "depends_on": [f"STORY-{n + 1:03d}"]}
+                   for n in range(1, 1200)]
+        stories.append({"id": "STORY-1200", "status": "Ready", "depends_on": ["STORY-1199"]})
+        assert kanban.dependency_loops(stories) == [["STORY-1199", "STORY-1200", "STORY-1199"]]
+
+    @pytest.mark.parametrize("status, needed, ahead", [
+        ("Done", "Backlog", True), ("Done", "Review", True), ("Review", "In Progress", True),
+        ("In Progress", "Ready", True), ("In Progress", "Review", False), ("Ready", "Backlog", False),
+        ("Done", "Done", False)])
+    def test_reports_a_story_ahead_of_one_it_needs(self, project, status, needed, ahead):
+        story(project, 1, needed)
+        story(project, 2, status, Depends_On="STORY-001")
+        expected = [f"STORY-002 is {status}, but it depends on STORY-001, which is {needed}."]
+        assert self.warnings(project) == (expected if ahead else [])
+
+    @pytest.mark.parametrize("fields, missing", [
+        ({"Risk": "High"}, True), ({"Risk": "high (payments)"}, True),
+        ({"Risk": "High", "Reviewed": "(none)"}, True), ({"Risk": "High", "Reviewed": "none"}, True),
+        ({"Risk": "High", "Reviewed": "2026-12-28 by the reviewer agent: no critical finding"}, False),
+        ({"Risk": "Normal"}, False), ({"Risk": "(none)"}, False), ({}, False)])
+    def test_done_high_risk_story_needs_a_recorded_review(self, project, fields, missing):
+        story(project, 1, "Done", **fields)
+        story(project, 2, "Review", **fields)
+        expected = ["STORY-001 is Done and high-risk, but its Reviewed field has no dated review."]
+        assert self.warnings(project) == (expected if missing else [])
+
+    def test_unknown_risk_is_reported(self, project):
+        story(project, 1, Risk="Hihg")
+        assert self.warnings(project) == ["STORY-001: unknown risk 'Hihg'. Use Normal or High."]
+
+    def test_risk_in_prose_is_not_the_field(self, project):
+        path = story(project, 1, "Done")
+        path.write_text(path.read_text(encoding="utf-8") + "\n## Risks\n\n- **Risk**: High chance of delay\n",
+                        encoding="utf-8")
+        assert self.warnings(project) == []
+
+
 HAND_WRITTEN = """# Mine
 
 ## Initiative: INIT-001 - Launch

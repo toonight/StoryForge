@@ -28,6 +28,7 @@ Each StoryForge capability is classified as one of:
 | Agile workflow rules in CLAUDE.md | Convention | StoryForge convention, not an Anthropic native feature |
 | Anti-scope-drift rules in CLAUDE.md | Convention | StoryForge convention, not an Anthropic native feature |
 | Delivery artifact requirements in CLAUDE.md | Convention | StoryForge convention, not an Anthropic native feature |
+| "Ask First" list of actions that need approval | Convention | StoryForge convention; advisory, unlike permission rules |
 
 ## Project CLAUDE.md
 
@@ -194,6 +195,9 @@ Each StoryForge capability is classified as one of:
 | Initiative > Feature > Story > Task hierarchy | Convention | StoryForge convention |
 | Board states: Backlog, Ready, In Progress, Review, Done | Convention | StoryForge convention |
 | Story template with structured fields | Convention | StoryForge convention |
+| Independent review of high-risk stories (`Risk`, `Reviewed`) | Convention | StoryForge convention, reported by `kanban.py check` |
+| Handover section for the next session | Convention | StoryForge convention |
+| Dependency loop and work order checks (`kanban.py check`) | Convention | StoryForge convention |
 | Board generated from story and feature files (`kanban.py`) | Convention | StoryForge convention using a native PostToolUse hook |
 | `.claude/storyforge/` directory for project tools | Convention | StoryForge convention |
 | Sprint planning artifacts | Convention | StoryForge convention |

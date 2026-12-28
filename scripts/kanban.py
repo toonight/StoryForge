@@ -114,7 +114,7 @@ def _meta_line(text: str, key: str) -> re.Match | None:
     """
     flags = re.MULTILINE | re.IGNORECASE
     name = re.escape(key)
-    header = re.split(r"^##", text, maxsplit=1, flags=re.MULTILINE)[0]
+    header = _header(text)
     found = [re.search(rf"^[ \t]*(?:[-*][ \t]+)?\*\*{name}(?:\*\*:|:\*\*)[ \t]*(.*?)[ \t]*$", text, flags),
              re.search(rf"^[ \t]*[-*][ \t]+{name}:[ \t]*(.*?)[ \t]*$", header, flags)]
     return min((m for m in found if m), key=lambda m: m.start(), default=None)
@@ -155,6 +155,11 @@ def _progress(text: str) -> str:
 def _priority(text: str) -> int | None:
     m = re.match(r"(\d+)[ \t]*(?:\(|$)", _meta(text, "Priority"))
     return int(m.group(1)) if m else None
+
+
+def _header(text: str) -> str:
+    """Return what stands above the first section, where a field cannot be prose."""
+    return re.split(r"^##", text, maxsplit=1, flags=re.MULTILINE)[0]
 
 
 def _by_priority(story: dict) -> tuple[bool, int, int]:
@@ -199,6 +204,8 @@ def load_story(path: Path) -> dict:
         "priority": _priority(text),
         "raw_priority": _meta(text, "Priority"),
         "created": _meta(text, "Created"),
+        "risk": _meta(_header(text), "Risk"),
+        "reviewed": _meta(_header(text), "Reviewed"),
         "depends_on": _refs("STORY", _meta(text, "Depends-On")),
         "github_ref": "" if _is_placeholder(github) else github,
         "criteria": criteria,
@@ -401,6 +408,52 @@ def _status_conflicts(board: str, stories: list[dict]) -> list[str]:
             if by_id.get(story_id, status) != status]
 
 
+def dependency_loops(stories: list[dict]) -> list[list[str]]:
+    """Return loops of unfinished stories that wait for each other, one per group, as a path back to its start."""
+    needs = {s["id"]: s["depends_on"] for s in sorted(stories, key=lambda s: _number(s["id"]))
+             if s["status"] != "Done"}
+
+    def explore(start: str) -> dict[str, str]:
+        """Return every story that start waits for, each with the one that leads to it."""
+        came_from: dict[str, str] = {}
+        queue = [start]
+        for current in queue:
+            for ref in needs[current]:
+                if ref in needs and ref not in came_from:
+                    came_from[ref] = current
+                    queue.append(ref)
+        return came_from
+
+    loops, seen = [], []
+    for start in needs:
+        came_from = explore(start)
+        if start not in came_from or any(start in group and first in came_from for first, group in seen):
+            continue
+        seen.append((start, came_from))
+        path = [start, came_from[start]]
+        while path[-1] != start:
+            path.append(came_from[path[-1]])
+        loops.append(path[::-1])
+    return loops
+
+
+def _plan_warnings(stories: list[dict]) -> list[str]:
+    """Report what story files contradict together: order of the work, and missing reviews."""
+    warnings = [f"Stories wait for each other in a loop: {' -> '.join(loop)}." for loop in dependency_loops(stories)]
+    status = {s["id"]: s["status"] for s in stories}
+    for s in stories:
+        if s["status"] in ("In Progress", "Review", "Done"):
+            warnings += [f"{s['id']} is {s['status']}, but it depends on {ref}, which is {status[ref]}."
+                         for ref in s["depends_on"] if ref in status
+                         and STATUSES.index(status[ref]) < STATUSES.index(s["status"])]
+        risk = s["risk"].split("(", 1)[0].strip().lower()
+        if risk not in ("", "normal", "high"):
+            warnings.append(f"{s['id']}: unknown risk '{s['risk']}'. Use Normal or High.")
+        elif risk == "high" and s["status"] == "Done" and not re.search(r"\d{4}-\d{2}-\d{2}", s["reviewed"]):
+            warnings.append(f"{s['id']} is Done and high-risk, but its Reviewed field has no dated review.")
+    return warnings
+
+
 def _warnings(kanban_dir: Path, board: str, stories: list[dict], features: list[dict]) -> list[str]:
     warnings = []
     for item in stories + features:
@@ -428,6 +481,7 @@ def _warnings(kanban_dir: Path, board: str, stories: list[dict], features: list[
     active = [s["id"] for s in stories if s["status"] == "In Progress"]
     if len(active) > 1:
         warnings.append(f"Several stories are In Progress: {', '.join(active)}.")
+    warnings += _plan_warnings(stories)
 
     if _has_markers(board):
         if _replace_generated(board, stories, features) != board:

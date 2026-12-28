@@ -119,6 +119,10 @@ Claude Code itself for both the Bash and PowerShell tools.
 These rules match the text of a command. They stop common mistakes, but they are not a security
 boundary: the same action written differently (`git -C dir push -f`, a script) is not caught.
 
+The project's `CLAUDE.md` also lists what Claude must ask you first: deleting data for good, sending or
+publishing, spending money, changing access, and irreversible changes in production. It is an
+instruction, not a block.
+
 `/security-audit` also reports deny rules and hook filters that Claude Code would silently ignore.
 
 ### Kanban Flow
@@ -218,7 +222,9 @@ python .claude/storyforge/kanban.py check    # list inconsistencies; exit code 1
 ```
 
 `check` finds unknown statuses, missing story or feature files, several stories in progress, and an
-outdated board. After an edit, the hook only mentions problems with the story or feature you changed.
+outdated board. It also finds contradictions in the plan: stories that wait for each other in a loop, a
+story ahead of one it depends on, and a high-risk story marked Done without a dated review. After an
+edit, the hook only mentions problems with the story or feature you changed.
 
 Story fields can be written `- **Status**: Done` or `- Status: Done`. The board shows a progress note
 next to each story: its `Progress` field, or else what follows the status in parentheses, as in
@@ -227,6 +233,11 @@ feature.
 
 Stories are sorted by ID. To put some first, give them a `Priority` number: the lowest comes first, in
 every column but Done. Leave gaps (10, 20, 30) so that a story can be inserted later.
+
+Mark a story `Risk: High` when a mistake could lose data or money, open access, expose secrets or break
+production. An agent that did not write it must then review it, and the `Reviewed` field keeps the result.
+When work stops before Done, the story's `Handover` section tells the next session what is finished, what
+was checked and what is still open.
 
 Only the part of `board.md` between the `storyforge:board` markers is generated:
 anything you write outside it is kept, and a board without markers is never overwritten.

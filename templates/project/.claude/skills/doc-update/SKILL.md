@@ -24,6 +24,10 @@ Update StoryForge delivery artifacts after work is completed.
    - Add implementation notes if relevant
    - Add validation notes if tests were run
    - Add follow-ups if discovered
+   - If work stops before Done, fill in the Handover section: what is finished, what
+     was checked and how, what is still open
+   - Before setting a high-risk Story (`Risk: High`) to Done, have the `reviewer` agent
+     review it, and write `YYYY-MM-DD, who reviewed it, result` in `Reviewed`
 
 3. Update the Feature file in `.kanban/features/` if its Status changed
    (for example, all its Stories are Done). Do not edit `.kanban/board.md`: the

@@ -33,6 +33,15 @@ If you installed an earlier version, re-run the installer and `bootstrap_project
 - `/story-write` writes all template fields and no longer reuses an ID when numbers have gaps
 - Claude can invoke `story-write`, `sprint-groom`, `dashboard` and `doc-update` itself
 
+### Delivery rules
+- `kanban.py check` finds stories that wait for each other in a loop, and stories ahead of one they depend on
+- A story can be marked `Risk: High`. It then needs a review by an agent that did not write it, recorded in its
+  `Reviewed` field; `check` reports a Done story without one
+- Stories have a `Handover` section for the next session
+- The project `CLAUDE.md` lists the actions that need your approval. `--update` does not change an existing
+  `CLAUDE.md`: copy the "Ask First" section into it by hand
+- Fixed: the `planner` agent wrote stories without the `Progress` and `Priority` fields
+
 ### Hooks
 - `Stop`, `PostToolUse` and `Notification` now use output that Claude Code delivers; it was discarded before
 - `Stop` only speaks up when files changed and `.kanban/` did not

@@ -23,6 +23,8 @@ Create a new StoryForge Story file with all required fields.
    - Brief context for why this work is needed
    - Acceptance criteria (specific, verifiable items)
    - Non-goals (what is explicitly out of scope)
+   - Risk: propose `High` if a mistake could lose data or money, open access, expose
+     secrets or personal data, or break production. Otherwise `Normal`
 
    Take what you can from the conversation and the code, and only ask for what is missing.
 
@@ -38,6 +40,8 @@ Create a new StoryForge Story file with all required fields.
 - **Status**: Backlog
 - **Progress**: (none, or one line shown on the board)
 - **Priority**: (none, or a whole number: lowest first on the board)
+- **Risk**: (Normal, or High followed by the reason in parentheses)
+- **Reviewed**: (none)
 - **Created**: (Today's date)
 - **Depends-On**: (none, or STORY-NNN, STORY-NNN)
 - **GitHub**: (none, or #issue-number, PR #pr-number)
@@ -63,6 +67,14 @@ Create a new StoryForge Story file with all required fields.
 ## Validation Notes
 
 (How to verify the work is correct - fill in during planning)
+
+## Handover
+
+(Filled in when work stops before Done)
+
+- Finished:
+- Checked:
+- Still open:
 
 ## Risks
 

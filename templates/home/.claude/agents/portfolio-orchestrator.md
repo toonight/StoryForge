@@ -44,7 +44,7 @@ User has a request?
 
 ### 4. Active story exists
 
-Read the story file from `.kanban/stories/STORY-NNN.md`.
+Read the story file from `.kanban/stories/STORY-NNN.md`. If its Handover section is filled in, start from there.
 
 ```
 User request fits acceptance criteria?
@@ -59,7 +59,8 @@ User request fits acceptance criteria?
 
 ```
 Was code changed?
-  YES -> Check: tests updated? docs needed? Then update:
+  YES -> Is the story high-risk (Risk: High)? Delegate to reviewer before Done.
+         Check: tests updated? docs needed? Then update:
          - Story file (check off criteria, update status if all done)
          - Board (follows the story file; edit it only if it has no storyforge:board markers)
          - Changelog (add entry)

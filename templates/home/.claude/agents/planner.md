@@ -23,9 +23,13 @@ When creating a new Story:
 ```markdown
 # STORY-NNN: Title
 
-- **Feature**: FEAT-NNN - Feature Name
+- **Feature**: FEAT-NNN - Feature Name | Cross-cutting
 - **Initiative**: INIT-NNN - Initiative Name
 - **Status**: Backlog
+- **Progress**: (none)
+- **Priority**: (none)
+- **Risk**: Normal | High (why)
+- **Reviewed**: (none)
 - **Created**: YYYY-MM-DD
 - **Depends-On**: (none)
 - **GitHub**: (none)
@@ -45,6 +49,12 @@ Technical approach (fill in during planning).
 
 ## Validation Notes
 How to verify correctness (fill in during or after implementation).
+
+## Handover
+Filled in when work stops before Done.
+- Finished:
+- Checked:
+- Still open:
 
 ## Risks
 - Known risks or uncertainties
@@ -80,5 +90,8 @@ Each sub-story must be independently valuable and testable.
 - Stories should be completable in one focused session
 - Each Story must have clear acceptance criteria (verifiable, not vague)
 - Each Story must define non-goals
+- Mark a Story `High` risk if a mistake could lose data or money, open access, expose
+  secrets or personal data, or break production
+- Stories must not depend on each other in a loop: move the criterion that closes it
 - Use sequential IDs: STORY-001, STORY-002, etc.
 - Do not edit board.md if it has `storyforge:board` markers: it is generated
